@@ -1,0 +1,18 @@
+[release]
+repository = "aaronstevenwhite/memory"
+branch = "main"
+publisher = "did:plc:34mbm5v3umztwvvgnttvcz6e"
+index = "did:plc:34mbm5v3umztwvvgnttvcz6e"
+handle = "aaronstevenwhite.io"
+version = "0.1.0"
+workspace = "memory"
+exact_members = false
+display_name = "Memory"
+description = "QVR packages for models of human memory, and for running them in experimental tasks."
+
+[source]
+packages = ["examples/trials"]
+
+[checks]
+workflow = "check.yml"
+systems = ["ubuntu-latest", "macos-15"]

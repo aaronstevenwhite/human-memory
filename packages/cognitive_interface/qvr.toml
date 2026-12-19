@@ -1,0 +1,9 @@
+[package]
+name = "cognitive_interface"
+version = "0.1.0"
+quivers = ">=0.91"
+source = "src"
+modules = ["cognitive_interface", "cognitive_interface.finite"]
+
+[dependencies]
+interaction = { version = "0.1.0", package = "@did:plc:34mbm5v3umztwvvgnttvcz6e/interaction" }
