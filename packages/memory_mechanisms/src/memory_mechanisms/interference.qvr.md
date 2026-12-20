@@ -34,7 +34,7 @@ $$P(x) = \frac{e^{a_x/s}}{\sum_y e^{a_y/s}}.$$
 Two items are studied in contexts with similarity $1/4$, the first with gain 2 and the second with gain 1, and $\delta = \delta_o = 1/2$. When the first context is the cue, the activations are $(0.875, 0.5)$, and the first item is chosen with probability $7/11$.
 
 ```qvr
-import human_memory.association as A
+import memory_mechanisms.association as A
 
 export define encode[n : Nat, m : Nat](bindings : Real[Fin n, Fin m], profile : Real[Fin n], similarity : Real[Fin m], primacy : Real, retention : Real) : Real[Fin n, Fin m] !{} =
     A.bind[n, m](retention * bindings, similarity, profile, primacy)

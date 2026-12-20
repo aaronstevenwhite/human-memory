@@ -1,6 +1,6 @@
 [workspace]
 members = [
+    "packages/memory_mechanisms",
     "packages/interaction",
     "packages/cognitive_interface",
-    "packages/human_memory",
 ]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use `memory_mechanisms` as the package name. Update `human_memory` dependency keys and imports, then regenerate the lockfile.
+
 ## 0.1.0
 
 - Define association matrices, traces weighted by their match to a cue, the

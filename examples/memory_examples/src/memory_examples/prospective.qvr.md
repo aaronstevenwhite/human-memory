@@ -13,7 +13,7 @@ Let $C_1$ and $C_2$ be the probabilities of detecting that colors match and that
 
 $$b = \begin{cases} C_1 + (1 - C_1)\, c & \text{match}\\ (1 - C_2)\, c & \text{nonmatch.} \end{cases}$$
 
-The three responses thus have probabilities $q$, $(1 - q)\, b$, and $(1 - q)(1 - b)$, which [`replace`](https://github.com/aaronstevenwhite/memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) computes from $q$ and the weights $b$ and $1 - b$.
+The three responses thus have probabilities $q$, $(1 - q)\, b$, and $(1 - q)(1 - b)$, which [`replace`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) computes from $q$ and the weights $b$ and $1 - b$.
 
 The examples give all twelve probabilities for the four kinds of trial, with $P = 1/2$, $M_1 = M_2 = 3/4$, $g = 0.08$, $C_1 = 0.8$, $C_2 = 0.6$, and $c = 1/2$.
 

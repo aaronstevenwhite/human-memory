@@ -3,7 +3,7 @@ title: "Timed models in interaction with a task"
 description: "Exact runs of a model through a task with timed input events, whose arrival times may depend on earlier outputs."
 ---
 
-When the next input depends on a participant's response, it can also depend on when that response was made, as when a picture appears some time after the eyes reach a certain place. This module adds time to the [interaction](https://github.com/aaronstevenwhite/memory/blob/main/packages/interaction/src/interaction.qvr.md) of a model with a task, for models whose outputs at each step have finitely many possibilities. Inputs are [events](../cognitive_interface.qvr.md#events-and-availability), and so are the outputs and observations that result.
+When the next input depends on a participant's response, it can also depend on when that response was made, as when a picture appears some time after the eyes reach a certain place. This module adds time to the [interaction](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md) of a model with a task, for models whose outputs at each step have finitely many possibilities. Inputs are [events](../cognitive_interface.qvr.md#events-and-availability), and so are the outputs and observations that result.
 
 ## Models and tasks
 
@@ -11,7 +11,7 @@ Let the model be in state $s$, let $t$ be the time of the last input, and let $e
 
 $$K(s', o \mid s, t, e),$$
 
-as a list of branches whose action is the list of outputs. Because $t$ and the time of $e$ are both given, the model can take into account how much time has passed. Steps are combined with the [operations](https://github.com/aaronstevenwhite/memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) `normalize`, `bind` and `replace` of `interaction`.
+as a list of branches whose action is the list of outputs. Because $t$ and the time of $e$ are both given, the model can take into account how much time has passed. Steps are combined with the [operations](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) `normalize`, `bind` and `replace` of `interaction`.
 
 A `Protocol` offers input events and receives each event together with the outputs it led to. The time of the next input can thus depend on the outputs.
 
@@ -40,7 +40,7 @@ export family Protocol[W : Type, T : Type, I : Type, O : Type, V : Type] : Type 
 
 ## Runs in time
 
-A model with time is a model without it whose state also includes the time of the last input and the outputs so far. `run` applies [`interaction.runs.run`](https://github.com/aaronstevenwhite/memory/blob/main/packages/interaction/src/interaction/runs.qvr.md#tasks-and-the-probability-of-a-record) to the states $(s, t, h)$ with the law
+A model with time is a model without it whose state also includes the time of the last input and the outputs so far. `run` applies [`interaction.runs.run`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction/runs.qvr.md#tasks-and-the-probability-of-a-record) to the states $(s, t, h)$ with the law
 
 $$K^{\ast}\big((s', t', h'), o \mid (s, t, h), e\big) = K(s', o \mid s, t, e)\; \mathbf{1}[t' = \mathrm{available}(e)]\; \mathbf{1}[h' = h \cdot o],$$
 

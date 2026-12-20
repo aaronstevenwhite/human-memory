@@ -4,6 +4,8 @@ version = "0.1.0"
 quivers = ">=0.91"
 source = "src"
 modules = ["cognitive_interface", "cognitive_interface.finite"]
+description = "Events with occurrence and availability times, and processes that connect parsing, memory and vision models using only available information."
+examples = ["active_perception"]
 
 [dependencies]
 interaction = { version = "0.1.0", package = "@did:plc:34mbm5v3umztwvvgnttvcz6e/interaction" }

@@ -4,3 +4,5 @@ version = "0.1.0"
 quivers = ">=0.91"
 source = "src"
 modules = ["interaction", "interaction.runs"]
+description = "The joint law of a model's next state and action as weighted branches, with normalization, sequential composition, interruption and the mass of a condition."
+examples = ["weighted_response"]

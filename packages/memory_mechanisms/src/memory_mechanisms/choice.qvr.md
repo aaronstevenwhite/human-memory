@@ -11,7 +11,7 @@ Retrieval yields evidence, such as the familiarity of a word, and a further rule
 
 $$P(\text{retrieved}) = \frac{1}{1 + e^{-(A - \tau)/s}}.$$
 
-Rules for choosing among several alternatives are in [`human_memory.interference`](interference.qvr.md#response-probabilities).
+Rules for choosing among several alternatives are in [`memory_mechanisms.interference`](interference.qvr.md#response-probabilities).
 
 ```qvr
 export define rating[k : Nat](score : Real, criteria : Real[Fin k]) : Int !{} =

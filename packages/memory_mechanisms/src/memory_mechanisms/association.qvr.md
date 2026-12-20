@@ -11,7 +11,7 @@ Let $t_1, \ldots, t_N$ be the traces, $m(q, t)$ the match between a cue and a tr
 
 $$E(q) = \sum_{i=1}^{N} m(q, t_i)\, v(t_i).$$
 
-It takes the match as a function, along with a function that adds a weighted trace to the total, so the contents may be numbers, vectors, or records of several quantities. The traces are a list, so they may be of any type, such as records that keep an identifier for each occurrence, and they are added from first to last. The weights are not normalized and may be negative. When the traces are numerical vectors, [`human_memory.traces.echo`](traces.qvr.md#the-echo-in-minerva-2) computes the same kind of sum as a product of a matrix and a vector.
+It takes the match as a function, along with a function that adds a weighted trace to the total, so the contents may be numbers, vectors, or records of several quantities. The traces are a list, so they may be of any type, such as records that keep an identifier for each occurrence, and they are added from first to last. The weights are not normalized and may be negative. When the traces are numerical vectors, [`memory_mechanisms.traces.echo`](traces.qvr.md#the-echo-in-minerva-2) computes the same kind of sum as a product of a matrix and a vector.
 
 ## Association matrices
 

@@ -1,0 +1,10 @@
+[package]
+name = "memory_examples"
+version = "0.1.0"
+quivers = ">=0.91"
+source = "src"
+modules = ["memory_examples", "memory_examples.experiments", "memory_examples.prospective", "memory_examples.structured_recall"]
+
+[dependencies]
+memory_mechanisms = { path = "../../packages/memory_mechanisms" }
+interaction = { path = "../../packages/interaction" }

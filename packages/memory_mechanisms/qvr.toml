@@ -1,0 +1,8 @@
+[package]
+name = "memory_mechanisms"
+version = "0.1.0"
+quivers = ">=0.91"
+source = "src"
+modules = ["memory_mechanisms", "memory_mechanisms.association", "memory_mechanisms.choice", "memory_mechanisms.context", "memory_mechanisms.traces", "memory_mechanisms.motor", "memory_mechanisms.interference"]
+description = "Human Memory"
+examples = ["fact_recall"]

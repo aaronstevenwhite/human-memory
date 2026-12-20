@@ -3,27 +3,27 @@ title: "Recognition and motor adaptation"
 description: "Two repeated recognition tests that share one incomplete trace, and error-clamp trials that stop once spontaneous recovery appears."
 ---
 
-This module places models from `human_memory` in two experiments and computes the probabilities of their records with `interaction`. In the first, two responses depend on the same incomplete memory. In the second, the experiment ends when the participant's behavior meets a condition.
+This module places models from `memory_mechanisms` in two experiments and computes the probabilities of their records with `interaction`. In the first, two responses depend on the same incomplete memory. In the second, the experiment ends when the participant's behavior meets a condition.
 
 ## Two tests of one event
 
-An event with features $(1, 1)$ is studied once, and each feature is stored with probability $1/2$, independently. The same event is then tested twice, and the response is "old" if the intensity of its [echo](https://github.com/aaronstevenwhite/memory/blob/main/packages/human_memory/src/human_memory/traces.qvr.md#the-echo-in-minerva-2) is at least $1/2$.
+An event with features $(1, 1)$ is studied once, and each feature is stored with probability $1/2$, independently. The same event is then tested twice, and the response is "old" if the intensity of its [echo](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/traces.qvr.md#the-echo-in-minerva-2) is at least $1/2$.
 
 If both features are stored, the intensity is 1. If one is, it is $(1/2)^3 = 1/8$, and if neither is, 0. The response is thus "old" on both tests with probability $1/4$, when both features are stored, and the two responses never differ. Treating the tests as independent would instead give $1/16$.
 
-The model's state is the matrix of its traces, with one row for the one studied event. Before the study trial the row is zero, and a row of zeros adds nothing to an echo, so the state needs no separate mark for an event not yet stored. The response is a [rating](https://github.com/aaronstevenwhite/memory/blob/main/packages/human_memory/src/human_memory/choice.qvr.md) against the single criterion $1/2$.
+The model's state is the matrix of its traces, with one row for the one studied event. Before the study trial the row is zero, and a row of zeros adds nothing to an echo, so the state needs no separate mark for an event not yet stored. The response is a [rating](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) against the single criterion $1/2$.
 
 ## Ending an experiment on a response
 
-In the second experiment, the two processes of the [motor model](https://github.com/aaronstevenwhite/memory/blob/main/packages/human_memory/src/human_memory/motor.qvr.md) start in states $-1$ and $1$, with retention $1/2$ and $3/4$. The experiment consists of error-clamp trials and ends once the compensation reaches $1/4$.
+In the second experiment, the two processes of the [motor model](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/motor.qvr.md) start in states $-1$ and $1$, with retention $1/2$ and $3/4$. The experiment consists of error-clamp trials and ends once the compensation reaches $1/4$.
 
 The compensation is $0$ on the first trial and $-1/2 + 3/4 = 1/4$ on the second, where the experiment ends. This is the spontaneous recovery that Smith et al. (2006) describe, in which compensation returns without any error because the fast process decays first. If no inputs are allowed, the path is returned as truncated, with probability one.
 
 ```qvr
 import std.data as D
-import human_memory.choice as C
-import human_memory.motor as Motor
-import human_memory.traces as Trace
+import memory_mechanisms.choice as C
+import memory_mechanisms.motor as Motor
+import memory_mechanisms.traces as Trace
 import interaction as R
 import interaction.runs as Runs
 

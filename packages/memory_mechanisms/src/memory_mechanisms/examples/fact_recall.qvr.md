@@ -14,8 +14,8 @@ which combines [base-level activation](../traces.qvr.md#base-level-activation-in
 In the example, the ages within the session are 1 and 3, $t_b = 6$, and $h = 1/2$, so the effective ages are 4 and 6. With $d = s = 1$ and $\tau = 0$, the probability is $\frac{5/12}{1 + 5/12} = 5/17$.
 
 ```qvr
-import human_memory.choice as C
-import human_memory.traces as Trace
+import memory_mechanisms.choice as C
+import memory_mechanisms.traces as Trace
 
 define recall_probability[k : Nat](ages : Real[Fin k], between_sessions : Real, time_scale : Real, decay : Real, threshold : Real, noise : Real) : Real !{} =
     let activation <- Trace.base_level[k](ages + time_scale * between_sessions, decay)

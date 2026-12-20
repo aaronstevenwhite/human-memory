@@ -11,7 +11,7 @@ $$y = \sum_i x_i, \qquad x_i' = A_i x_i + B_i e.$$
 
 `expression` gives $y$, and `update` the new states, for any number of processes. If the trial applies a perturbation $p$, the error is $e = p - y$. On an error-clamp trial, the apparatus guides the hand along a straight path, so that $e = 0$ and the states only decay.
 
-A `Trial` gives the perturbation and whether the trial is clamped. `adapt` runs a fixed schedule of trials as a scan: each row of its result holds the states after one trial, in order, so the compensation expressed on a trial is the expression of the previous row, or of the initial states on the first trial. The error of each trial is computed from the states before it. A schedule that depends on the responses, such as one that ends when compensation reaches a criterion, is a task for [`interaction.runs`](https://github.com/aaronstevenwhite/memory/blob/main/packages/interaction/src/interaction/runs.qvr.md) instead.
+A `Trial` gives the perturbation and whether the trial is clamped. `adapt` runs a fixed schedule of trials as a scan: each row of its result holds the states after one trial, in order, so the compensation expressed on a trial is the expression of the previous row, or of the initial states on the first trial. The error of each trial is computed from the states before it. A schedule that depends on the responses, such as one that ends when compensation reaches a criterion, is a task for [`interaction.runs`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction/runs.qvr.md) instead.
 
 ```qvr
 export define expression[n : Nat](states : Real[Fin n]) : Real !{} =

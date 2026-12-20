@@ -9,6 +9,8 @@ This module uses the interface in three ways: to read reports that arrive late, 
 
 A report with value 10 describes time 0 but arrives at time 2, and a report with value 1 arrives at time 1. The sum of the available reports is thus 1 at time 1 and 11 at time 2. A signal with rate 3 that lasts for 2 units has integral $3/2$ at time $1/2$ and $6$ from time 2 on.
 
+`Reports` and `Signals` provide the same restriction interface on finite, nonnegative real times. The first retains the reports available at the query time. The second takes the smaller of the query time and the signal's duration. Both operations thus compose by taking the earlier time. The observers then evaluate the restricted history by summing reports or integrating the signal.
+
 ## Looking and seeing
 
 A viewer sees a scene and looks at a near location with probability $1/4$ or a far one with probability $3/4$. The next picture appears after $0.5$ units in the first case and $1.5$ in the second, and the viewer reports how much time has passed. The expected report is
@@ -31,8 +33,20 @@ import interaction.runs as Runs
 define before(a : Real, b : Real) : Bool !{} =
     return a <= b
 
-define restrict_reports(at : Real, history : D.List[C.Event[Real, Int]]) : D.List[C.Event[Real, Int]] !{} =
-    C.prefix[Real, Int](before, at, history)
+define earlier_time(s : Real, t : Real) : Real !{} =
+    return select(s <= t, s, t)
+
+module Reports : C.HistoryCut
+    export family Time : Type = Real
+    export family History : Type = D.List[C.Event[Real, Int]]
+
+    export define earlier(s : Time, t : Time) : Time !{} =
+        earlier_time(s, t)
+
+    export define restrict(through : Time, history : History) : History !{} =
+        C.prefix[Real, Int](before, through, history)
+
+module ReportObserver = C.Observe(Reports)
 
 define report_sum(until : Real, history : D.List[C.Event[Real, Int]]) : Int !{} =
     D.fold_left[C.Event[Real, Int], Int](add, 0, history)
@@ -40,22 +54,60 @@ where
     define add(total : Int, event : C.Event[Real, Int]) : Int !{} =
         return total + event.value
 
+define reports() : D.List[C.Event[Real, Int]] !{} =
+    return D.Cons({occurred = 0.0, available = 2.0, value = 10}, D.Cons({occurred = 1.0, available = 1.0, value = 1}, D.Nil))
+
 define available_reports(at : Real) : Int !{} =
-    let model : C.Process[Real, D.List[C.Event[Real, Int]], Int] = {restrict = restrict_reports, evaluate = report_sum}
-    let reports : D.List[C.Event[Real, Int]] = D.Cons({occurred = 0.0, available = 2.0, value = 10}, D.Cons({occurred = 1.0, available = 1.0, value = 1}, D.Nil))
-    C.query[Real, D.List[C.Event[Real, Int]], Int](model, at, reports)
+    let history <- reports()
+    ReportObserver.at[Int](report_sum, at, history)
 
 record Signal { rate : Real, duration : Real }
 
-define restrict_signal(at : Real, signal : Signal) : Signal !{} =
-    return {rate = signal.rate, duration = select(at < signal.duration, at, signal.duration)}
+module Signals : C.HistoryCut
+    export family Time : Type = Real
+    export family History : Type = Signal
+
+    export define earlier(s : Time, t : Time) : Time !{} =
+        earlier_time(s, t)
+
+    export define restrict(through : Time, signal : History) : History !{} =
+        let duration <- earlier_time(through, signal.duration)
+        return {rate = signal.rate, duration = duration}
+
+module SignalObserver = C.Observe(Signals)
 
 define integrate_signal(at : Real, signal : Signal) : Real !{} =
     return signal.rate * signal.duration
 
 define signal_integral(at : Real) : Real !{} =
-    let process : C.Process[Real, Signal, Real] = {restrict = restrict_signal, evaluate = integrate_signal}
-    C.query[Real, Signal, Real](process, at, {rate = 3.0, duration = 2.0})
+    SignalObserver.at[Real](integrate_signal, at, {rate = 3.0, duration = 2.0})
+
+define early_report(history : D.List[C.Event[Real, Int]]) : Bool !{} =
+    case history
+        D.Cons(event, D.Nil) =>
+            return event.occurred == 1.0 && event.available == 1.0 && event.value == 1
+        _ =>
+            return false
+
+define report_cuts() : Bool !{} =
+    let history <- reports()
+    let early <- Reports.restrict(1.0, history)
+    let late <- Reports.restrict(2.0, history)
+    let early_then_late <- Reports.restrict(2.0, early)
+    let late_then_early <- Reports.restrict(1.0, late)
+    let forward <- early_report(early_then_late)
+    let backward <- early_report(late_then_early)
+    return forward && backward
+
+define signal_cuts() : Bool !{} =
+    let signal : Signal = {rate = 3.0, duration = 2.0}
+    let early <- Signals.restrict(0.5, signal)
+    let late <- Signals.restrict(3.0, signal)
+    let early_then_late <- Signals.restrict(3.0, early)
+    let late_then_early <- Signals.restrict(0.5, late)
+    let forward = early_then_late.duration == early.duration && early_then_late.rate == signal.rate
+    let backward = late_then_early.duration == early.duration && late_then_early.rate == signal.rate
+    return forward && backward
 
 family Input : Type
     constructor Scene : Input
@@ -166,6 +218,10 @@ test "prefix excludes a report until its availability" =
 test "the same process interface restricts a continuous segment" =
     expect signal_integral(0.5) == 3/2 exactly
     expect signal_integral(3.0) == 6 exactly
+
+test "repeated cuts retain the earlier history in both representations" =
+    expect report_cuts()
+    expect signal_cuts()
 
 test "gaze changes the next frame and the elapsed-time record" =
     expect perception(2, true, 0.0) == 5/4 exactly

@@ -10,10 +10,10 @@ The context is a vector $c$ of length one. When an item with input $u$, also of 
 $$c' = \rho\, c + \beta\, u, \qquad
 \rho = \sqrt{1 - \beta^2 + \beta^2 (c^{\top} u)^2} - \beta\, c^{\top} u,$$
 
-where $0 \leq \beta \leq 1$ determines how fast the context changes and $\rho$ is the value for which $c'$ again has length one. `drift` computes $c'$, and `unit` divides a vector by its length. `contexts` applies `drift` to the rows of a matrix of inputs in order, as a scan, and returns the context after each input. The associations between contexts and items can be stored with [`human_memory.association`](association.qvr.md).
+where $0 \leq \beta \leq 1$ determines how fast the context changes and $\rho$ is the value for which $c'$ again has length one. `drift` computes $c'$, and `unit` divides a vector by its length. `contexts` applies `drift` to the rows of a matrix of inputs in order, as a scan, and returns the context after each input. The associations between contexts and items can be stored with [`memory_mechanisms.association`](association.qvr.md).
 
 ```qvr
-import human_memory.association as A
+import memory_mechanisms.association as A
 
 export define drift[n : Nat](context : Real[Fin n], input : Real[Fin n], beta : Real) : Real[Fin n] !{} =
     let overlap <- A.dot[n](context, input)

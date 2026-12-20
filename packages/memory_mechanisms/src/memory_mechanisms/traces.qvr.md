@@ -11,7 +11,7 @@ In MINERVA 2 ([Hintzman, 1984](https://doi.org/10.3758/BF03202365)), a probe $q$
 
 $$a_i = \Big(\frac{q^{\top} t_i}{U_i}\Big)^3,$$
 
-and all traces together return an echo with intensity $\sum_i a_i$ and content $\sum_i a_i t_i$. The intensity serves as a measure of familiarity. The content can include features that the probe lacks, which is how the model recalls one member of a pair from the other. `echo` computes both, taking $a_i = 0$ if $U_i = 0$. The traces are the rows of a matrix, and two equal rows are two traces, each of which adds to the echo. The activations can be negative and are not normalized, so a trace that matches the opposite of the probe lowers the intensity. A row of zeros adds nothing to either part of the echo. `echo` computes the activations and the weighted traces row by row and adds them in the order of the rows, a fold for each part of the echo. [Reductions between models](../../docs/REDUCTIONS.md#minerva-2) discusses when the echo can be computed without storing each trace.
+and all traces together return an echo with intensity $\sum_i a_i$ and content $\sum_i a_i t_i$. The intensity serves as a measure of familiarity. The content can include features that the probe lacks, which is how the model recalls one member of a pair from the other. `echo` computes both, taking $a_i = 0$ if $U_i = 0$. The traces are the rows of a matrix, and two equal rows are two traces, each of which adds to the echo. The activations can be negative and are not normalized, so a trace that matches the opposite of the probe lowers the intensity. A row of zeros adds nothing to either part of the echo. `echo` computes the activations and the weighted traces row by row and adds them in the order of the rows, a fold for each part of the echo. [Reductions between models](../../README.md#minerva-2) discusses when the echo can be computed without storing each trace.
 
 Each feature of an event is stored with some probability. `masked` sets the features that are not stored to zero, given which ones are.
 
@@ -24,7 +24,7 @@ $$A = \log \sum_{i=1}^{N} t_i^{-d},$$
 which increases with practice and decreases with time at a rate set by $d$. `base_level` computes $A$ for a vector of positive times as a log-sum-exp, and it returns $-\infty$ for a fact that has never been used, the log of an empty sum. The activation that comes from the current context is not included.
 
 ```qvr
-import human_memory.association as A
+import memory_mechanisms.association as A
 
 export family Echo[n : Nat] : Type = {intensity : Real, content : Real[Fin n]}
 
