@@ -3,9 +3,9 @@ title: "Remembering to act"
 description: "Encode a multinomial processing tree for event-based prospective memory and derive the twelve response probabilities across four trial types."
 ---
 
-In studies of prospective memory, a person performs an ongoing task and must remember to respond differently when a target appears. [Blondelle et al. (2024)](https://doi.org/10.5334/joc.367) analyze such an experiment with a multinomial processing tree. The ongoing task is to judge whether two colors match, and each trial does or does not contain a target.
+In studies of event-based prospective memory, a person performs an ongoing task and must respond differently when a target occurs. [Blondelle et al. (2024)](https://doi.org/10.5334/joc.367) analyze such an experiment with a multinomial processing tree. The ongoing task is to judge whether two colors match, and each trial does or does not contain a target.
 
-Let $P$ be the probability that the person is prepared to respond to a target, $M_1$ and $M_2$ the probabilities of recognizing targets and nontargets as such, and $g$ the probability of guessing that a target is present. The probability of the prospective response is
+Let $P$ be the probability that the person is prepared to respond to a target, $M_1$ and $M_2$ the probabilities of recognizing targets and nontargets as such, and $g$ the probability of guessing that a target is present. The probability of the prospective response is then
 
 $$q = \begin{cases} P\,[M_1 + (1 - M_1)\, g] & \text{target}\\ P\,(1 - M_2)\, g & \text{nontarget.} \end{cases}$$
 
@@ -13,9 +13,9 @@ Let $C_1$ and $C_2$ be the probabilities of detecting that colors match and that
 
 $$b = \begin{cases} C_1 + (1 - C_1)\, c & \text{match}\\ (1 - C_2)\, c & \text{nonmatch.} \end{cases}$$
 
-The three responses thus have probabilities $q$, $(1 - q)\, b$, and $(1 - q)(1 - b)$, which [`replace`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) computes from $q$ and the weights $b$ and $1 - b$.
+The three responses thus have probabilities $q$, $(1 - q)\, b$ and $(1 - q)(1 - b)$, which [`replace`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) computes from $q$ and the weights $b$ and $1 - b$.
 
-The examples give all twelve probabilities for the four kinds of trial, with $P = 1/2$, $M_1 = M_2 = 3/4$, $g = 0.08$, $C_1 = 0.8$, $C_2 = 0.6$, and $c = 1/2$.
+The test gives all twelve probabilities for the four kinds of trial, with $P = 1/2$, $M_1 = M_2 = 3/4$, $g = 0.08$, $C_1 = 0.8$, $C_2 = 0.6$ and $c = 1/2$. For a target trial, for instance, $q = \tfrac12(\tfrac34 + \tfrac14 \cdot 0.08) = 77/200$. The test checks the response law of the tree at this one parameter vector; it does not estimate the parameters or reproduce the fit that the study reports.
 
 ```qvr
 import std.data as D

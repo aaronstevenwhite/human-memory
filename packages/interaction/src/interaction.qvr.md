@@ -3,7 +3,9 @@ title: "Weighted steps of a model"
 description: "The joint law of a model's next state and action as weighted branches, with normalization, sequential composition, interruption and the mass of a condition."
 ---
 
-In many experiments, what happens next depends on what the participant does: a person is prompted for further words until they say that they can recall no more, or a picture appears only once the eyes have reached a certain place. The probability of the resulting record depends on the model of the participant and on the task together. This package computes it exactly for models with finitely many possibilities at each step, from a separate description of each. This module describes one step of a model and the operations that combine steps. [`interaction.runs`](interaction/runs.qvr.md) runs a model through a task.
+In many experiments the next input depends on what the participant just did. A person may be prompted for further words until they say that they can recall no more, or a picture may appear only once the eyes have reached a certain place. The probability of the resulting record then depends jointly on the model of the participant and on the task, and so neither can be evaluated alone.
+
+This package takes a separate description of each and computes the probability exactly for models with finitely many possibilities at each step. This module describes one step of a model and the operations that combine steps, and [`interaction.runs`](interaction/runs.qvr.md) runs a model through a task.
 
 ## Models
 
@@ -11,11 +13,13 @@ Let a model have states $s$, and let it respond to an input $i$ with an action $
 
 $$K(s', a \mid s, i).$$
 
-The two are given jointly because they are usually dependent: recalling a word, for instance, can change what is recalled next. With finitely many states and inputs, the next-state probabilities that $K$ determines are those of a probabilistic automaton ([Rabin, 1963](https://doi.org/10.1016/S0019-9958(63)90290-0)), to which $K$ adds an action at each step. Here, the sets of states, inputs and actions may be infinite, as long as each step has finitely many outcomes.
+The two are given jointly because they are usually dependent, as when recalling a word changes what is recalled next. With finitely many states and inputs, the next-state probabilities that $K$ determines are those of a probabilistic automaton in the sense of Rabin ([Rabin, "Probabilistic automata", 1963](https://doi.org/10.1016/S0019-9958(63)90290-0)), to which $K$ adds an action at each step. Here the sets of states, inputs and actions may be infinite, as long as each step has finitely many outcomes.
 
-A step returns a list of `Branch` values, each with a weight, a next state, and an action. Weights are finite and nonnegative and need not sum to one. Two branches may have the same state and action, in which case their probabilities add. A step can also return a `Problem`, which ends the computation, and `Declined(e)` carries a problem $e$ of a type that the model chooses.
+A step returns a list of `Branch` values, each with a weight, a next state and an action. Weights are finite and nonnegative and need not sum to one, and two branches that have the same state and action contribute the sum of their probabilities. A step can instead return a `Problem`, which ends the computation. Three of its constructors report an invalid horizon, an invalid weight and a total weight of zero, and `Declined(e)` carries a problem $e$ of a type that the model chooses.
 
-The branches are a list rather than a tensor because their number depends on the state and the input, and the states and actions may be of any type, such as lists of traces or partial derivations. Branches are kept in order and are never merged, so two branches with equal states and actions stay distinct.
+The branches form a list because their number depends on the state and the input, and because the states and actions may be of any type, such as lists of traces or partial derivations. The operations below keep branches in order and never merge them, so two branches with equal states and actions stay distinct.
+
+The following block declares the three types. The type checker establishes that a `Step` is pure (its effect row is empty) and that every branch of one step has the same state and action types. It does not establish that the weights are valid, which `normalize` checks when the step is used.
 
 ```qvr
 import std.data as D
@@ -37,21 +41,25 @@ export family Step[S : Type, I : Type, A : Type, E : Type] : Type = S * I -> D.R
 
 ## Operations on a step
 
-`normalize` divides the weights $w_j$ of a list of branches by their sum, $p_j = w_j / \sum_k w_k$, and drops the branches of weight zero. A negative or nonfinite weight is an error, as is a sum of zero, so an empty list has no normalization. The sum is accumulated from the first branch to the last, and the first invalid weight decides the error.
+`normalize` divides the weights $w_j$ of a list of branches by their sum, $p_j = w_j / \sum_k w_k$, and drops the branches of weight zero. It returns `InvalidWeight` for a negative or nonfinite weight or a nonfinite sum, and `ZeroTotalWeight` for a sum of zero, so an empty list has no normalization. The sum is accumulated from the first branch to the last, and the first invalid weight decides the error.
 
 `bind` combines a law $K$ with a second law $L$ that depends on the outcome of the first,
 
 $$(K \mathbin{;} L)(u, b) = \sum_{s, a} K(s, a)\, L(u, b \mid s, a),$$
 
-where $K$ and each conditional law are normalized separately. Its result lists the combinations $(s, a, u, b)$ as separate branches but keeps only $u$ and $b$, so an earlier action that is needed later must be included in $b$. It is a fold over the branches of $K$: each contributes its conditional law, scaled by its probability, before the contributions of the branches after it. If several conditional laws have problems, the one of the earliest branch is returned.
+where $K$ and each conditional law are normalized separately. Its result lists the combinations $(s, a, u, b)$ as separate branches but keeps only $u$ and $b$, so an earlier action that is needed later must be included in $b$. Since $K$ is normalized first, the second law is never consulted for a branch of weight zero.
 
-`replace` describes an interruption. In some tasks, a person performs one activity and must sometimes respond in a different way, for instance when a particular word appears. If this happens with probability $q$, yielding the state $s_0$ and the action $a_0$, then
+`bind` is a fold over the branches of $K$, in which each branch contributes its conditional law, scaled by its probability, ahead of the contributions of the branches after it. If several conditional laws have problems, the problem of the earliest branch is returned.
+
+`replace` describes an interruption. In some tasks, a person performs one activity and must sometimes respond in a different way, for instance when a particular word appears. If this happens with probability $q$, yielding the state $s_0$ and the action $a_0$, then the interrupted law is
 
 $$K'(s', a) = q\, \mathbf{1}[(s', a) = (s_0, a_0)] + (1 - q)\, K(s', a).$$
 
-The branches of $K$ with positive weight remain separate and in order. If $q = 1$, $K$ is not consulted, and so it may then be empty.
+The branches of $K$ with positive weight remain separate and in order, after the interrupting branch. A value of $q$ outside $[0, 1]$ is an `InvalidWeight`. If $q = 1$, $K$ is not consulted, and so it may then be empty or invalid; if $q = 0$, the result is the normalized $K$ alone.
 
-`mass` is the total weight of the branches whose state and action satisfy a condition. It does not normalize.
+`mass` is the total weight of the branches whose state and action satisfy a condition. It does not normalize, so applied to the output of `normalize`, `bind` or `replace` it returns a probability, and applied to raw branches it returns a raw weight.
+
+The next block defines the four exported operations and three private helpers: `total` validates and sums the weights, `divide` drops zero weights and rescales, and `scale` multiplies every weight by a constant.
 
 ```qvr
 define total[S : Type, A : Type, E : Type](branches : D.List[Branch[S, A]]) : D.Result[Problem[E], Real] !{} =
@@ -173,13 +181,13 @@ where
             return rest
 ```
 
-`mass` is the catamorphism of the list, so the weights are added from the last branch to the first, $w_1 + (w_2 + (\cdots + 0))$.
+`mass` uses `D.List.fold`, the right fold of the list, so the weights are added from the last branch to the first, $w_1 + (w_2 + (\cdots + 0))$. The order matters only for the rounding of floating-point sums.
 
 ## Examples
 
-With $q = 1/4$ and a fallback of two branches with weights 1 and 2, `replace` gives the probabilities $1/4$, $1/4$, and $1/2$. An empty fallback is accepted if $q = 1$ and is an error if $q < 1$, as is a value of $q$ outside $[0, 1]$.
+The tests check the operations on four small cases. With $q = 1/4$ and a fallback of two branches with weights 1 and 2, `replace` gives the probabilities $1/4$, $1/4$ and $1/2$, and each fallback branch keeps its state and action. An empty fallback is accepted if $q = 1$ and is a `ZeroTotalWeight` if $q < 1$, and $q = 1.1$ is an `InvalidWeight`.
 
-Sequential laws are normalized separately. If the first has probabilities $1/4$ and $3/4$, and success then has probability $1/2$ and $1/4$, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$ overall.
+Sequential laws are normalized separately. If the first has probabilities $1/4$ and $3/4$, and success then has probability $1/2$ and $1/4$, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$ overall. The last test gives `normalize` single branches of weight $0$, $-1$ and $2$ and expects `ZeroTotalWeight`, `InvalidWeight` and success. These tests support the contracts above on the listed inputs only; the package states no property over generated laws.
 
 ```qvr
 family Refusal : Type deriving (Eq)
@@ -258,10 +266,3 @@ test "a law needs nonnegative weights with a positive sum" =
 ## References
 
 - Rabin, M. O. (1963). Probabilistic automata. *Information and Control*, 6(3), 230–245. [doi:10.1016/S0019-9958(63)90290-0](https://doi.org/10.1016/S0019-9958(63)90290-0)
-
-## Package references
-
-The works below are cited in the module of this package. Each entry is followed by the pages that cite it.
-
-- Rabin, M. O. (1963). Probabilistic automata. *Information and Control*, 6(3), 230–245. [doi:10.1016/S0019-9958(63)90290-0](https://doi.org/10.1016/S0019-9958(63)90290-0)
-  Cited in [`interaction`](interaction.qvr.md).

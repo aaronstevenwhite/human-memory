@@ -3,29 +3,33 @@ title: "Models in interaction with a task"
 description: "Task protocols that choose each input from earlier actions, every path of a model through a task, and the exact probability of a record."
 ---
 
-A task can choose its next input from the participant's earlier responses. This module runs a model, given by the [steps](../interaction.qvr.md#models) of `interaction`, through such a task, and computes the probability of every record exactly.
+In an adaptive task, each input is chosen from the participant's earlier responses. This module runs a model, given by the [steps](../interaction.qvr.md#models) of `interaction`, through such a task and returns every path with its probability, from which the probability of any record follows by summation.
 
 ## Tasks and the probability of a record
 
 A task is described by a `Protocol` with a state $w$ of its own. `offer` gives the next input, or none if the task is over, and `advance` updates $w$ after an input and the action it led to, and may record an observation. The next input can thus depend on earlier actions.
 
-`run` follows every sequence of branches with positive probability, up to a maximum number of inputs, the *horizon*. A path has probability
+`run` follows every sequence of branches with positive probability, up to a maximum number of inputs that we refer to as the *horizon*. A path has probability
 
 $$\prod_n K(s_{n+1}, a_n \mid s_n, i_n),$$
 
-where $i_n$ is what the protocol offers at step $n$ and $K$ is normalized at each step. Each `Path` is returned with its final state, its observations in order, and a mark that states whether the protocol ended (`Finished`) or the horizon was reached with an input still on offer (`Truncated`). The protocol is asked for an input before the horizon is checked, so a task that has ended is `Finished` even when no inputs remain. If no step reports a problem, the probabilities of the paths sum to one.
+where $i_n$ is what the protocol offers at step $n$ and $K$ is normalized at each step. Each `Path` is returned with its final state, its observations in order, and a mark that states whether the protocol ended (`Finished`) or the horizon was reached with an input still on offer (`Truncated`). The protocol is asked for an input before the horizon is checked, so a task that has ended is `Finished` even when no inputs remain.
 
-Several paths can have the same observations, since the states are not observed. `probability` sums over the paths that satisfy a condition. If the observations have a further error distribution, it is applied to each path before summing.
+`run` returns `InvalidHorizon` for a negative horizon and otherwise the first problem that a step or its normalization reports, in the order described below. If no step reports a problem, the probabilities of the paths sum to one up to floating-point rounding, since each round replaces a partial path by children whose normalized weights sum to its own.
+
+Several paths can have the same observations, since the states are not observed. `probability` sums the weights of the paths that satisfy a condition. If the observations have a further error distribution, apply it to each path before summing.
 
 The number of paths can grow exponentially with the horizon, as $b^n$ for a step with $b$ branches, since paths that reach the same state are not merged.
 
 ## The frontier of a run
 
-`run` keeps a *frontier*, the list of partial paths in the order of a depth-first enumeration. Each entry is either open or closed, and a closed entry has either ended or met a problem. One round replaces each open entry, in place, by the open entries for its branches, in the order of the branches, or by its end if the task offers no input. After $h$ rounds, where $h$ is the horizon, every open entry has received $h$ inputs, and it ends as `Finished` if the task offers no further input and as `Truncated` otherwise. A run is thus a fold of $h$ rounds over the frontier followed by one closing pass.
+`run` keeps a list of partial paths, which we refer to as the *frontier*, in the order of a depth-first enumeration. Each entry is either open or closed, and a closed entry has either ended or met a problem. One round replaces each open entry, in place, by the open entries for its branches, in the order of the branches, or by its end if the task offers no input.
 
-Expanding in place keeps the frontier in the order in which a depth-first search would reach its entries. The paths are thus returned in that order, and if several steps report problems, the problem returned is the one that a depth-first search would meet first. Every open entry is expanded in each round, including entries after a failure, so a model's step may be called on states that a search stopping at the first problem would not reach. Steps and protocols are pure, so this does not change the result.
+After $h$ rounds, where $h$ is the horizon, every open entry has received $h$ inputs, and it ends as `Finished` if the task offers no further input and as `Truncated` otherwise. A run is thus a fold of $h$ rounds over the frontier followed by one closing pass.
 
-The frontier is a list because its length varies from round to round and its entries hold states, worlds and observations of any type.
+Expanding in place keeps the frontier in the order in which a depth-first search would reach its entries. The paths are thus returned in that order, and if several steps report problems, the problem returned is the one that a depth-first search would meet first. Every open entry is expanded in each round, including entries after a failure, so a model's step may be called on states that a search stopping at the first problem would not reach. Since steps and protocols are pure, this does not change the result.
+
+The frontier is a list because its length varies from round to round and its entries hold states, task states and observations of any type. The following block defines the exported types `Protocol`, `End` and `Path`, the private types of the frontier, and the operations `run` and `probability`.
 
 ```qvr
 import std.data as D
@@ -177,11 +181,13 @@ where
             return rest
 ```
 
-`probability` adds the weights from the last path to the first, as a fold over the list.
+`probability` uses the right fold of the list, so it adds the weights from the last path to the first.
 
 ## Examples
 
-A person attempts an item up to three times and stops once they succeed. An attempt succeeds with probability $1/2$, and each failure is counted in the state. The task ends on the first attempt with probability $1/2$, on the second with $1/4$, and on the third with $1/8$. With a horizon of three, the remaining $1/8$ is returned as truncated, since the task would offer a fourth attempt. A model that declines a second attempt ends the computation with its own problem.
+The tests run one small task. A person attempts an item up to three times and stops once they succeed. An attempt succeeds with probability $1/2$, and each failure is counted in the state. The task thus ends on the first attempt with probability $1/2$, on the second with $1/4$, and on the third with $1/8$. With a horizon of three, the remaining $1/8$ is returned as truncated, since the task would offer a fourth attempt.
+
+The second test checks the problems. A model that declines a second attempt ends the computation with its own problem when the horizon admits that attempt, a horizon of one returns paths because the declined attempt is never made, and a negative horizon is an `InvalidHorizon`.
 
 ```qvr
 family Refusal : Type deriving (Eq)

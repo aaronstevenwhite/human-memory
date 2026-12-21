@@ -3,13 +3,15 @@ title: "An example of active perception"
 description: "Late reports and a continuous signal queried by availability, and a viewer whose gaze decides when the next picture appears."
 ---
 
-This module uses the interface in three ways: to read reports that arrive late, to integrate a continuous signal, and to model a viewer whose eye movements determine what is seen next.
+A model may receive information some time after the event that it reports, and the timing of a task may depend on the model's own behavior. This example uses the interface in three ways: to read reports that arrive late, to integrate a continuous signal, and to model a viewer whose eye movements determine when the next picture is seen. All of its numbers are chosen so that the checks are exact.
 
 ## Reports and signals
 
 A report with value 10 describes time 0 but arrives at time 2, and a report with value 1 arrives at time 1. The sum of the available reports is thus 1 at time 1 and 11 at time 2. A signal with rate 3 that lasts for 2 units has integral $3/2$ at time $1/2$ and $6$ from time 2 on.
 
-`Reports` and `Signals` provide the same restriction interface on finite, nonnegative real times. The first retains the reports available at the query time. The second takes the smaller of the query time and the signal's duration. Both operations thus compose by taking the earlier time. The observers then evaluate the restricted history by summing reports or integrating the signal.
+`Reports` and `Signals` provide the same restriction interface, [`HistoryCut`](../../cognitive_interface.qvr.md#composing-history-restrictions), on finite, nonnegative real times. The first retains the reports available at the query time. The second takes the smaller of the query time and the signal's duration. Both restrictions thus compose by taking the earlier time, which is the equation that `HistoryCut` requires.
+
+Because the times are real, Quivers records that equation as assumed for both providers. The test of repeated cuts checks it on one pair of times for each, in both orders of nesting. The observers then evaluate the restricted history by summing the reports or by multiplying the rate by the restricted duration.
 
 ## Looking and seeing
 
@@ -17,11 +19,13 @@ A viewer sees a scene and looks at a near location with probability $1/4$ or a f
 
 $$\tfrac14 \cdot \tfrac12 + \tfrac34 \cdot \tfrac32 = \tfrac54.$$
 
-With a maximum of one input, both paths stop before the second picture and are marked as truncated.
+With a maximum of one input, both paths stop before the second picture and are marked as truncated, so the truncated paths have total probability one and the finished paths have none. A scene whose availability precedes its occurrence is rejected with `InvalidClock`. In that test the availability also precedes the origin of the run. The three tests of the second block separate the conditions that `run` checks. A scene available at 0.5 and a frame available at 1.0, each after its occurrence, are admitted. A scene that occurs at 1.0 but is available at 0.5 is declined, where only the occurrence condition fails. A scene available at 2.0 followed by a frame available at 1.0 is declined, where only the condition against the previous input fails.
 
 ## Combining steps
 
-The final examples combine two steps. The first has probabilities $1/4$ and $3/4$, and success then has probability $1/2$ and $1/4$. Overall, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$.
+The final tests combine two steps with [`bind`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step). The first has probabilities $1/4$ and $3/4$, and success then has probability $1/2$ and $1/4$. Overall, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$. A conditional law with a single branch of weight zero or of negative weight is rejected as `ZeroTotalWeight` or `InvalidWeight`.
+
+The first block below defines the two providers, the viewer and its task, and eight tests. The second defines a queue of inputs and the three tests of the clock conditions.
 
 ```qvr
 import std.data as D
@@ -239,4 +243,57 @@ test "sequential kernels normalize each conditional separately" =
 test "a conditional law needs nonnegative weights and positive total" =
     expect invalid_law(0.0) == 1 exactly
     expect invalid_law(-1.0) == 2 exactly
+```
+
+```qvr
+define queued(world : D.List[C.Event[Real, Input]]) : D.Option[C.Event[Real, Input]] !{} =
+    case world
+        D.Cons(next, _) =>
+            return D.Some(next)
+        D.Nil =>
+            return (D.None : D.Option[C.Event[Real, Input]])
+
+define dequeue(world : D.List[C.Event[Real, Input]], input : C.Event[Real, Input], outputs : D.List[Output]) : D.List[C.Event[Real, Input]] * D.Option[Real] !{} =
+    case world
+        D.Cons(_, rest) =>
+            return (rest, (D.None : D.Option[Real]))
+        D.Nil =>
+            return (world, (D.None : D.Option[Real]))
+
+define clock_outcome(events : D.List[C.Event[Real, Input]]) : Int !{} =
+    let protocol : F.Protocol[D.List[C.Event[Real, Input]], Real, Input, Output, Real] = {offer = queued, advance = dequeue}
+    let outcome <- F.run[Real, Int, D.List[C.Event[Real, Input]], Input, Output, Real](before, 3, 0.0, visual_step, protocol, 0, events)
+    case outcome
+        D.Err(R.Declined(F.InvalidClock)) =>
+            return -1
+        D.Err(_) =>
+            return -2
+        D.Ok(_) =>
+            return 0
+
+define scene(occurred : Real, available : Real) : C.Event[Real, Input] !{} =
+    return {occurred = occurred, available = available, value = Scene}
+
+define frame(occurred : Real, available : Real) : C.Event[Real, Input] !{} =
+    return {occurred = occurred, available = available, value = Frame}
+
+define one_input(occurred : Real, available : Real) : Int !{} =
+    let only <- scene(occurred, available)
+    let outcome <- clock_outcome(D.Cons(only, D.Nil))
+    return outcome
+
+define two_inputs(first_occurred : Real, first_available : Real, second_occurred : Real, second_available : Real) : Int !{} =
+    let first <- scene(first_occurred, first_available)
+    let second <- frame(second_occurred, second_available)
+    let outcome <- clock_outcome(D.Cons(first, D.Cons(second, D.Nil)))
+    return outcome
+
+test "inputs in order of availability, each after its occurrence, are admitted" =
+    expect two_inputs(0.0, 0.5, 0.5, 1.0) == 0 exactly
+
+test "an input available after the origin but before its occurrence is declined" =
+    expect one_input(1.0, 0.5) == -1 exactly
+
+test "an input available before the previous input is declined" =
+    expect two_inputs(0.0, 2.0, 0.5, 1.0) == -1 exactly
 ```

@@ -3,7 +3,7 @@ title: Reading a weighted response
 description: A step has two possible actions. The mass of the selected action is its branch weight.
 ---
 
-A step has two possible actions. The mass of the selected action is its branch weight.
+This example computes the probability that a law of weighted branches assigns to one action. A step has two possible actions, recalling an item with weight $3/4$ and omitting it with weight $1/4$, and both leave the state unchanged. Since these weights already sum to one, `mass` applied to the condition that selects the recall action returns its branch weight, $3/4$, which the test checks exactly.
 
 ```qvr
 import interaction as I

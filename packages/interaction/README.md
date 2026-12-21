@@ -1,41 +1,47 @@
 # Interaction
 
-In many experiments, the next input depends on the participant's last response, and so the probability of a record depends on a model of the participant and on the task together. `interaction` provides [QVR](https://quivers.dev/reference/qvr/) definitions that describe the two separately and compute the probability of every record exactly, for models with finitely many possibilities at each step.
+In many experiments the next input depends on the participant's last response, and so the probability of a record depends on a model of the participant and on the task together. `interaction` provides [QVR](https://quivers.dev/reference/qvr/) definitions that describe the two separately and compute the probability of every record exactly, for models with finitely many possibilities at each step.
 
-The package is a [literate program](https://quivers.dev/reference/qvr/literate-modules/). Its modules state the definitions mathematically and include examples that `qvr test` checks.
+The package is a [literate program](https://quivers.dev/reference/qvr/literate-modules/). Its modules state each definition mathematically beside the code and include examples that `qvr test` checks.
 
 ## Getting started
 
-Use Quivers >=0.91 with its `layers` extra. In a local project, set the `interaction` dependency to the path of this package before running `qvr lock`. Import `interaction` in a QVR module. The [first worked example](src/interaction/examples/weighted_response.qvr.md) contains a runnable QVR test.
+The package supplies the task machinery only: the model's step and the task's protocol are written by the client. It requires Quivers 0.91 or later with the `layers` extra, on Python 3.14 or later, and depends only on the standard library of Quivers.
 
-## Interface
-
-| Module | Definitions | What they compute |
-|---|---|---|
-| [`interaction`](src/interaction.qvr.md) | `Branch`, `Step` | the joint law $K(s', a \mid s, i)$ of the next state and the action, as weighted branches |
-| | `normalize`, `bind`, `replace`, `mass` | normalization, sequential composition $K \mathbin{;} L$, interruption with probability $q$, and the weight of a condition |
-| [`interaction.runs`](src/interaction/runs.qvr.md) | `Protocol`, `run` | every path of a model through a task, with probability $\prod_n K(s_{n+1}, a_n \mid s_n, i_n)$ |
-| | `probability` | the total probability of the paths that satisfy a condition |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+In a checkout of this workspace, set the `interaction` dependency of your project to the path of this package and run `qvr lock`. To use the registry name instead, run the following commands from the directory that contains your project's `qvr.toml`.
 
 ```sh
 python -m pip install 'quivers[layers]>=0.91'
 qvr add @aaronstevenwhite.io/interaction
 ```
 
-It depends only on the standard library of Quivers.
+Then import `interaction` in a QVR module. The [first worked example](src/interaction/examples/weighted_response.qvr.md) is a checked module that builds a law of two branches and reads off the probability of one action.
 
-The [references](README.md) list the published sources that the modules cite.
+## Interface
 
-### Related packages
+The principal abstraction is a step, a function from a state and an input to a finite list of weighted branches, each holding a next state and an action. A task is a protocol that offers each input and receives each action. The client chooses the types of states, inputs, actions, observations and model-specific problems; the package fixes how weights are validated, normalized and multiplied along a path.
 
-- The [examples in experimental tasks](https://github.com/aaronstevenwhite/human-memory/blob/main/examples/memory_examples/README.md) of this workspace use these definitions with models from `memory_mechanisms` in recognition, motor adaptation, and prospective memory.
-- `cognitive_interface` adds times to the inputs, outputs, and observations in its module [`cognitive_interface.finite`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/cognitive_interface/src/cognitive_interface/finite.qvr.md).
+Every operation is pure. Failures are returned as values of `Problem`: a negative or nonfinite weight, a total weight of zero, a negative horizon, or a problem that the model itself declines with. The following table links the two public modules and lists what each exports.
 
-### Run the tests
+| Module | Definitions | What they compute |
+|---|---|---|
+| [`interaction`](src/interaction.qvr.md) | `Branch`, `Step`, `Problem` | the joint law $K(s', a \mid s, i)$ of the next state and the action, as weighted branches, and the reasons a probability can be undefined |
+| | `normalize`, `bind`, `replace`, `mass` | normalization, sequential composition $K \mathbin{;} L$, interruption with probability $q$, and the weight of a condition |
+| [`interaction.runs`](src/interaction/runs.qvr.md) | `Protocol`, `End`, `Path`, `run` | every path of a model through a task, with probability $\prod_n K(s_{n+1}, a_n \mid s_n, i_n)$ and a mark for whether the task ended or the horizon was reached |
+| | `probability` | the total probability of the paths that satisfy a condition |
+
+If no step reports a problem, the path probabilities that `run` returns sum to one up to floating-point rounding. Paths that reach the same state are not merged, so the number of paths can grow exponentially with the horizon. The module [`interaction`](src/interaction.qvr.md#references) lists the one published source that the package cites.
+
+- The [examples in experimental tasks](https://github.com/aaronstevenwhite/human-memory/blob/main/examples/memory_examples/src/memory_examples.qvr.md) of this workspace use these definitions with models from `memory_mechanisms` in recognition, motor adaptation and prospective memory.
+- `cognitive_interface` adds times to the inputs, outputs and observations in its module [`cognitive_interface.finite`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/cognitive_interface/src/cognitive_interface/finite.qvr.md).
+
+## Examples
+
+- [Reading a weighted response](src/interaction/examples/weighted_response.qvr.md) computes the probability that a law of two weighted branches assigns to one action. The mass of the recall action equals its branch weight, $3/4$.
+
+## Checks
+
+From this directory, the following commands resolve the dependencies, build the package and run every `test` in the literate modules.
 
 ```sh
 qvr lock
@@ -43,18 +49,12 @@ qvr build --offline
 qvr test --no-cache src
 ```
 
-## Examples
-
-- [Reading a weighted response](src/interaction/examples/weighted_response.qvr.md) A step has two possible actions. The mass of the selected action is its branch weight.
-
-## Checks
-
-Run `qvr ci source --member interaction` at the workspace root to stage dependencies and check this package. With a lockfile in this package, `qvr test --no-cache src` runs the literate checks.
+The tests compare probabilities with `exactly`, so they have no numerical tolerance. They establish the stated values for the listed cases: the three probabilities of an interrupted law, the boundary cases of `replace`, a composed probability of $5/16$, the errors of `normalize`, the four path probabilities of a task with three attempts, and the problems that `run` returns. At the workspace root, `qvr ci source --member interaction` stages the dependencies and runs the same checks.
 
 ## Versions
 
-The manifest identifies version 0.1.0. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers 0.91 or later. The workspace's continuous integration checks the package against Quivers 0.92.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/interaction`. See the [changelog](CHANGELOG.md) for the changes in each version.
 
 ## License
 
-[Package license](LICENSE).
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder.

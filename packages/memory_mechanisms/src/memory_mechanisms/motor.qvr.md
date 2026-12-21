@@ -3,15 +3,25 @@ title: "Motor adaptation"
 description: "Multi-rate state-space updates for motor adaptation, in which each process retains part of its state and learns from trial error."
 ---
 
-When a force displaces a person's hand as they reach for a target, they learn over repeated trials to compensate for it. [Smith et al. (2006)](https://doi.org/10.1371/journal.pbio.0040179) explain the time course of this learning by two processes, one that learns and forgets quickly and one that does both slowly.
+When a force displaces a person's hand as they reach for a target, they learn over repeated trials to compensate for it. [Smith, Ghazizadeh and Shadmehr (2006)](https://doi.org/10.1371/journal.pbio.0040179) explain the time course of that learning and of its loss by two processes that learn from the same error, one that learns and forgets quickly and one that does both slowly. This module gives their update for any number of processes.
 
-Let process $i$ have state $x_i$, with retention $A_i$ and sensitivity to error $B_i$. On each trial, the compensation expressed is the sum of the states, and each state is updated according to the error $e$,
+## States, expression and update
+
+Let process $i$ have state $x_i$, retention $A_i$ and sensitivity to error $B_i$. On each trial the compensation expressed is the sum of the states, and each state is updated from the error $e$ of that trial,
 
 $$y = \sum_i x_i, \qquad x_i' = A_i x_i + B_i e.$$
 
-`expression` gives $y$, and `update` the new states, for any number of processes. If the trial applies a perturbation $p$, the error is $e = p - y$. On an error-clamp trial, the apparatus guides the hand along a straight path, so that $e = 0$ and the states only decay.
+`expression` returns $y$ and `update` returns the new states. If the trial applies a perturbation $p$, the error is $e = p - y$, as in the Results of Smith et al. (2006). On an error-clamp trial the apparatus guides the hand along a straight path, so that $e = 0$ and each state only decays.
 
-A `Trial` gives the perturbation and whether the trial is clamped. `adapt` runs a fixed schedule of trials as a scan: each row of its result holds the states after one trial, in order, so the compensation expressed on a trial is the expression of the previous row, or of the initial states on the first trial. The error of each trial is computed from the states before it. A schedule that depends on the responses, such as one that ends when compensation reaches a criterion, is a task for [`interaction.runs`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction/runs.qvr.md) instead.
+The type checker establishes that the states, retentions and sensitivities have one length. Neither function restricts the coefficients, so the ranges $0 \leq A_i \leq 1$ and $B_i \geq 0$ that the model assumes are left to the caller.
+
+## A schedule of trials
+
+A `Trial` gives the perturbation and whether the trial is clamped. `adapt` runs a fixed schedule of trials as a scan from the initial states, computing the error of each trial from the states before it. Row $k$ of its result holds the states after trial $k$. The compensation expressed on a trial is thus the expression of the previous row, or of the initial states on the first trial. On a clamped trial the perturbation is ignored.
+
+A schedule that depends on the responses, such as one that ends when compensation reaches a criterion, cannot be given as a fixed vector of trials, and is a task for [`interaction.runs`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction/runs.qvr.md).
+
+The block below defines `expression`, `update`, `Trial` and `adapt`.
 
 ```qvr
 export define expression[n : Nat](states : Real[Fin n]) : Real !{} =
@@ -34,7 +44,7 @@ where
 
 ## Example
 
-The example uses the coefficients reported by Smith et al., with $A = (0.59, 0.992)$ and $B = (0.21, 0.02)$, for two trials with a perturbation of 1 and one error-clamp trial. The compensation that remains is $635819/3125000 \approx 0.203$, whether the trials are applied one at a time or with `adapt`.
+The tests use the multi-rate coefficients that Smith et al. (2006) report in the legend of their Figure 3, $A = (0.59, 0.992)$ and $B = (0.21, 0.02)$, for two trials with a perturbation of 1 followed by one error-clamp trial. After the first trial the states are $(0.21, 0.02)$, so the second trial has error $0.77$, and the compensation that remains after the clamp is $635819/3125000 \approx 0.203$. The two tests check that the trials applied one at a time and the same schedule under `adapt` both give this value exactly. The value follows arithmetically from the update and these coefficients. The tests do not fit the model to the data of the source.
 
 ```qvr
 define field_fixture() : Real !{} =
@@ -57,6 +67,16 @@ define scheduled_fixture() : Real !{} =
 test "a scan over the schedule gives the same compensation" =
     expect scheduled_fixture() == 635819/3125000 exactly
 ```
+
+## Multirate motor adaptation
+
+The two-state model of [Smith et al. (2006)](../memory_mechanisms.qvr.md#smith-et-al-2006) maps $(x_f,x_s)$ directly to a vector of retained states, with retention $(A_f,A_s)$ and sensitivity $(B_f,B_s)$. Read $y=x_f+x_s$ before updating. The input is either a perturbation $p$, which gives the error $e=p-y$, or the intervention $do(e=0)$, and each state then becomes $x_i'=A_ix_i+B_ie$.
+
+This gives the same point mass on the entire output trajectory for every schedule of disturbances and clamps, including protocols that switch phase on the basis of the previous response. The one-state model is the same update at dimension one. The gain-specific model of Equation 2 adds sign clipping and so does not have the same linear update.
+
+A further exact equivalence holds for $B_f\ne 0$. Let $r=B_s/B_f$ and $z=x_s-rx_f$. Then $z'=A_sz+r(A_s-A_f)x_f$ and $y=(1+r)x_f+z$. The fast state still reads the teaching error directly, while the translated state $z$ reads the fast state and has no direct error term. This is the cascade realization of the same input-output law.
+
+A scalar compression to $y$ fails even under a zero-error intervention. The states $(-1,1)$ and $(0,0)$ both express zero and then express distinct outputs if $A_s\ne A_f$. The [motor example](https://github.com/aaronstevenwhite/human-memory/blob/main/examples/memory_examples/src/memory_examples/experiments.qvr.md) of the workspace begins a response-contingent clamp schedule from the former pair and stops at the first observed rebound. A test in the [`motor` module](motor.qvr.md) uses the coefficients that the source reports for the parallel model in Figure 3D.
 
 ## References
 

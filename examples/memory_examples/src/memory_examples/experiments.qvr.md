@@ -3,21 +3,27 @@ title: "Recognition and motor adaptation"
 description: "Two repeated recognition tests that share one incomplete trace, and error-clamp trials that stop once spontaneous recovery appears."
 ---
 
-This module places models from `memory_mechanisms` in two experiments and computes the probabilities of their records with `interaction`. In the first, two responses depend on the same incomplete memory. In the second, the experiment ends when the participant's behavior meets a condition.
+The probability of a whole record is not a product of response probabilities when the responses share a memory state or when the experiment stops on a response. This module places models from `memory_mechanisms` in two experiments and computes the probabilities of their records with `interaction`. In the first, two responses depend on the same incomplete memory. In the second, the experiment ends when the participant's behavior meets a condition.
+
+Both experiments use values chosen so that every probability is an exact rational number. They illustrate how the components compose, and they are not fits to data.
 
 ## Two tests of one event
 
-An event with features $(1, 1)$ is studied once, and each feature is stored with probability $1/2$, independently. The same event is then tested twice, and the response is "old" if the intensity of its [echo](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/traces.qvr.md#the-echo-in-minerva-2) is at least $1/2$.
+An event with features $(1, 1)$ is studied once, and each feature is stored with probability $1/2$, independently. The same event is then tested twice, and the response is "old" if the intensity of its [echo](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/traces.qvr.md#the-echo-in-minerva-2), in the sense of MINERVA 2 (Hintzman, 1984), is at least $1/2$.
 
-If both features are stored, the intensity is 1. If one is, it is $(1/2)^3 = 1/8$, and if neither is, 0. The response is thus "old" on both tests with probability $1/4$, when both features are stored, and the two responses never differ. Treating the tests as independent would instead give $1/16$.
+If both features are stored, the intensity is 1. If one is stored, the similarity of the probe to the trace is $1/2$ and the intensity is $(1/2)^3 = 1/8$, and if neither is stored, the intensity is 0. The response is thus "old" on both tests with probability $1/4$, which is the probability that both features are stored, and the two responses never differ. Treating the tests as independent would instead give $1/16$.
 
 The model's state is the matrix of its traces, with one row for the one studied event. Before the study trial the row is zero, and a row of zeros adds nothing to an echo, so the state needs no separate mark for an event not yet stored. The response is a [rating](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) against the single criterion $1/2$.
 
 ## Ending an experiment on a response
 
-In the second experiment, the two processes of the [motor model](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/motor.qvr.md) start in states $-1$ and $1$, with retention $1/2$ and $3/4$. The experiment consists of error-clamp trials and ends once the compensation reaches $1/4$.
+In the second experiment, the two processes of the [motor model](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/motor.qvr.md) start in states $-1$ and $1$, with retention $1/2$ and $3/4$. The experiment consists of error-clamp trials, on which the error is zero whatever the response, and it ends once the compensation reaches $1/4$. The learning rates in the code, $1/2$ and $1/8$, multiply that zero error and so do not affect the record.
 
-The compensation is $0$ on the first trial and $-1/2 + 3/4 = 1/4$ on the second, where the experiment ends. This is the spontaneous recovery that Smith et al. (2006) describe, in which compensation returns without any error because the fast process decays first. If no inputs are allowed, the path is returned as truncated, with probability one.
+The compensation is $0$ on the first trial and $-1/2 + 3/4 = 1/4$ on the second, where the experiment ends. This is the pattern that Smith et al. (2006) term spontaneous recovery, in which compensation returns without any error because the fast process decays first. The example stipulates the two starting states, which have the signs that adaptation followed by a brief reversal would leave; it does not derive them from a training schedule.
+
+With a horizon of two inputs the single path is `Finished` with probability one. If no inputs are allowed, the path is returned as `Truncated`, with no records and with probability one.
+
+The following block defines both models, their tasks and the three checked examples.
 
 ```qvr
 import std.data as D

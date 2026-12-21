@@ -3,7 +3,7 @@ title: "Timed models in interaction with a task"
 description: "Exact runs of a model through a task with timed input events, whose arrival times may depend on earlier outputs."
 ---
 
-When the next input depends on a participant's response, it can also depend on when that response was made, as when a picture appears some time after the eyes reach a certain place. This module adds time to the [interaction](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md) of a model with a task, for models whose outputs at each step have finitely many possibilities. Inputs are [events](../cognitive_interface.qvr.md#events-and-availability), and so are the outputs and observations that result.
+In some tasks the next input depends on when the participant responded, as well as on what the response was. A picture may appear some time after the eyes reach a certain place, for instance. This module adds time to the [interaction](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md) of a model with a task, for models whose outputs at each step have finitely many possibilities. Inputs are [events](../cognitive_interface.qvr.md#events-and-availability), and so are the outputs and observations that result.
 
 ## Models and tasks
 
@@ -14,6 +14,8 @@ $$K(s', o \mid s, t, e),$$
 as a list of branches whose action is the list of outputs. Because $t$ and the time of $e$ are both given, the model can take into account how much time has passed. Steps are combined with the [operations](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) `normalize`, `bind` and `replace` of `interaction`.
 
 A `Protocol` offers input events and receives each event together with the outputs it led to. The time of the next input can thus depend on the outputs.
+
+The following block declares these types as instances of the corresponding types of `interaction`, with events as inputs and lists of outputs as actions. `Problem` fixes the model-specific problem to `ClockProblem`, whose one constructor, `InvalidClock`, reports an input with an inadmissible time.
 
 ```qvr
 import std.data as D
@@ -44,9 +46,11 @@ A model with time is a model without it whose state also includes the time of th
 
 $$K^{\ast}\big((s', t', h'), o \mid (s, t, h), e\big) = K(s', o \mid s, t, e)\; \mathbf{1}[t' = \mathrm{available}(e)]\; \mathbf{1}[h' = h \cdot o],$$
 
-so that a path has probability $\prod_n K(s_{n+1}, o_n \mid s_n, t_n, e_n)$, with $K$ normalized at each step. A path contains the final state and time, the outputs and observations as events, and whether the task ended or the maximum number of inputs was reached. Outputs and observations have the time at which the input became available.
+so that a path has probability $\prod_n K(s_{n+1}, o_n \mid s_n, t_n, e_n)$, with $K$ normalized at each step. A path contains the final state and time, the outputs and observations as events, and whether the task ended or the maximum number of inputs was reached. Outputs and observations take the time at which the input became available, both as the time at which they occurred and as the time at which they became available.
 
-An input may not become available before the previous one or before it occurs. Inputs at the same time are processed in the order offered. A violation is reported as `Declined(InvalidClock)`.
+`run` admits an input only if the clock places the time of the last input at or before the input's availability, and the input's occurrence at or before its availability. An input may thus not become available before the previous one or before it occurs, and a violation is reported as `Declined(InvalidClock)`. The first input is compared with the `origin` that the caller passes. With a reflexive clock, inputs at the same time are admitted and are processed in the order offered.
+
+The remaining failures are those of `interaction.runs.run`: a negative horizon, an invalid law, or a problem that the model's step returns. The next block defines `Path` and `run`, with the private state `Timed` that holds the model's state, the time of the last input and the outputs so far.
 
 ```qvr
 #! One path: its probability, its final state and time, its outputs and
@@ -117,3 +121,5 @@ where
             D.Some(value) =>
                 return (next, D.Some({occurred = input.available, available = input.available, value = value}))
 ```
+
+The module has no tests of its own. The [example of active perception](examples/active_perception.qvr.md) checks a run of two inputs, a truncated run, and each of the two clock conditions rejected separately.
