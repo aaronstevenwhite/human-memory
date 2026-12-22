@@ -12,11 +12,10 @@ Two states with the same sign can have different switch probabilities, and so st
 For independent Poisson attempt times of rate $r$, with the mixture of attempt signs represented by the transition matrix $P$, the row vector of state probabilities evolves with generator $r(P-I)$. A computation over a finite number of attempts approximates the marginal at a fixed time by the Poisson mixture up to a cutoff $K$, with omitted mass $\Pr[N_r(t)>K]$. Exact integration over attempt times and the map from neural state to behavior remain separate questions ([Fusi et al., 2005, Fig. 2 and Experimental Procedures](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#fusi-et-al-2005)).
 
 ```qvr
+import std.strings as S
 import memory_mechanisms.chance as Ch
-import memory_mechanisms.motor as Mo
 
 object Trial : FinSet 1
-object Switch : FinSet 2
 
 # Cascades of four levels. A synapse's state is its level in the weak
 # cascade (0 to 3) or in the strong cascade (4 to 7).
@@ -46,6 +45,9 @@ module Uncompensated : Cascade
     export define deepening(potentiate : Bool) : Real[Fin 4] !{} =
         deeper(0.5, 1.0)
 
+# The compensated cascade uses x = 1/3, a value chosen here: Fusi et al.
+# use x = 1/2, at which f+ = .6 would give a deepening probability of 1.5 at
+# the first level of the weak cascade.
 module Compensated : Cascade
     export define rates() : Real[Fin 2] !{} =
         return [0.6, 0.4]
@@ -54,34 +56,19 @@ module Compensated : Cascade
     export define deepening(potentiate : Bool) : Real[Fin 4] !{} =
         deeper(1.0 / 3.0, select(potentiate, 0.4 / 0.6, 0.6 / 0.4))
 
-# One attempt on one synapse. A synapse of the other sign switches to level
-# 1 of the attempted sign with probability q at its level; a synapse of the
-# attempted sign moves one level deeper with probability p at its level.
-program attempt(q : Real[Fin 4], p : Real[Fin 4], potentiate : Bool, from : Int, to : Int) : Trial -> Trial
-    let strong = from >= 4
-    let level = select(strong, from - 4, from)
-    let switches = strong != potentiate
-    let chance = select(switches, q[level], p[level])
-    let landing = select(switches, select(potentiate, 4, 0), select(level == 3, from, from + 1))
-    let branches = [1.0 - chance, chance]
-    marginalize moved : Switch <- Categorical(probs=branches)
-        let at = select(moved == 1, landing, from)
-        let law = for s : Fin 8. select(s == at, 1.0, 0.0)
-        observe to <- Categorical(probs=law)
-    return to
-
-define weighed(q : Real[Fin 4], p : Real[Fin 4], potentiate : Bool, from : Int, to : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        attempt(q, p, potentiate, from, to)
-
-define moved(q : Real[Fin 4], p : Real[Fin 4], potentiate : Bool, from : Int, to : Int) : Real !{} =
-    let run <- weighed(q, p, potentiate, from, to)
-    return exp(run[1])
-
+# The kernel of one attempt, column `from` holding the law of the next
+# state. A synapse of the other sign switches to level 0 of the attempted
+# sign with probability q at its level; a synapse of the attempted sign
+# moves one level deeper with probability p at its level, which is zero at
+# the last level.
 define kernel(module C : Cascade, potentiate : Bool) : Real[Fin 8, Fin 8] !{} =
     let q <- C.switching()
     let p <- C.deepening(potentiate)
-    traverse(for to : Fin 8. to, to -> traverse(for from : Fin 8. from, from -> moved(q, p, potentiate, from, to)))
+    let switches = for from : Fin 8. (from >= 4) != potentiate
+    let level = for from : Fin 8. select(from >= 4, from - 4, from)
+    let chance = for from : Fin 8. select(switches[from], q[level[from]], p[level[from]])
+    let landing = for from : Fin 8. select(switches[from], select(potentiate, 4, 0), from + 1)
+    return for to : Fin 8, from : Fin 8. select(to == landing[from], chance[from], 0.0) + select(to == from, 1.0 - chance[from], 0.0)
 
 # Each weak level holds f- / 4 and each strong level f+ / 4 at equilibrium.
 define equilibrium(module C : Cascade) : Real[Fin 8] !{} =
@@ -94,14 +81,33 @@ define mixed(module C : Cascade) : Real[Fin 8, Fin 8] !{} =
     let down <- kernel(C, false)
     return f[0] * up + f[1] * down
 
-# Storage of the tracked memory by potentiation, then the attempts
-# -, +, -, -, + from equilibrium.
-define occupancy(module C : Cascade) : Real[Fin 8] !{} =
+# The cascade as a weighted relation over its eight states, read by a word
+# of attempts: p potentiates and m depresses. The initial weights are the
+# law of the starting state, and the final weights a readout of the last.
+object Attempt : {p, m}
+
+relation cascade [algebra=markov]
+    input Attempt
+    state at[k : 0..8]
+    for k in 0..8
+        initial at[k] [weight=start[k]]
+        final at[k] [weight=readout[k]]
+    for a in Attempt, j in 0..8, k in 0..8
+        arc at[k] -> at[j] [labels=(a), weight=move[a, j, k]]
+
+define cascade_weights(module C : Cascade, readout : Real[Fin 8]) : cascade.Weights !{} =
     let up <- kernel(C, true)
     let down <- kernel(C, false)
     let start <- equilibrium(C)
-    let schedule = [true, false, true, false, false, true]
-    fold(schedule, start, f -> potentiate -> matmul(select(potentiate, up, down), f))
+    return {start = start, readout = readout, move = [up, down]}
+
+# Storage of the tracked memory by potentiation, then the attempts
+# -, +, -, -, + from equilibrium: the occupancy of state s is the weight of
+# the word with the readout of s.
+define occupied(module C : Cascade, s : Int) : Real !{} =
+    let lim <- S.limits()
+    let w <- cascade_weights(C, for k : Fin 8. select(k == s, 1.0, 0.0))
+    cascade.weight(cascade.tape0("pmpmmp"), w, lim)
 
 # Poisson attempts of mean count 3 after storage, as the mixture over at most
 # 30 attempts; the omitted tail has mass below 5e-21.
@@ -119,42 +125,53 @@ define clocked(module C : Cascade) : Real[Fin 8] !{} =
 define strong(f : Real[Fin 8]) : Real !{} =
     return sum(for s : Fin 8. select(s >= 4, f[s], 0.0))
 
-define occupied(module C : Cascade, s : Int) : Real !{} =
-    let f <- occupancy(C)
-    return f[s]
-
 define balanced(module C : Cascade, s : Int) : Real !{} =
     let p <- mixed(C)
     let e <- equilibrium(C)
     let next = matmul(p, e)
     return next[s] - e[s]
 
-define tables() : Real[Fin 2, Fin 8] !{} =
-    let t : Real[Fin 2, Fin 8] = [[0.0, 0.294921875, 0.039459228515625, 0.092376708984375, 0.4033203125, 0.005859375, 0.062713623046875, 0.101348876953125], [0.0, 0.22869354265101866, 0.07750850988162374, 0.10466566961337194, 0.28537988577283274, 0.04292028654168572, 0.12062465803144448, 0.14020744750802275]]
-    return t
-
 property "the weighted branches keep the equilibrium of each cascade" [numbers=float64] forall (s : Int in [0, 1, 2, 3, 4, 5, 6, 7]) =
     expect balanced(Uncompensated, s) == 0.0 within 1e-12
     expect balanced(Compensated, s) == 0.0 within 1e-12
 
-define tabled(row : Int, s : Int) : Real !{} =
-    let t <- tables()
-    return t[row, s]
+define occupancies(module C : Cascade) : Real[Fin 8] !{} =
+    traverse(for s : Fin 8. s, s -> occupied(C, s))
 
-property "storage and a schedule of attempts against the occupancy jumps of Eqs. 7 to 12" [numbers=float64] forall (s : Int in [0, 1, 2, 3, 4, 5, 6, 7]) =
-    expect occupied(Uncompensated, s) == tabled(0, s) within 1e-12
-    expect occupied(Compensated, s) == tabled(1, s) within 1e-12
+test "storage and a schedule of attempts against the occupancy jumps of Eqs. 7 to 12" [numbers=float64] =
+    expect occupancies(Uncompensated) == [0.0, 0.294921875, 0.039459228515625, 0.092376708984375, 0.4033203125, 0.005859375, 0.062713623046875, 0.101348876953125] within 1e-12
+    expect occupancies(Compensated) == [0.0, 0.22869354265101866, 0.07750850988162374, 0.10466566961337194, 0.28537988577283274, 0.04292028654168572, 0.12062465803144448, 0.14020744750802275] within 1e-12
 
-define clocked_part(module C : Cascade, part : Int) : Real !{} =
+# The strong occupancy and the occupancy of the first weak level.
+define clocked_summary(module C : Cascade) : Real[Fin 2] !{} =
     let f <- clocked(C)
     let s <- strong(f)
-    return select(part == 0, s, f[0])
+    return [s, f[0]]
+
+# The occupancy at time 1 under Poisson attempts of rate 3 is the matrix
+# exponential of the generator 3 (P - I) applied to the stored state.
+define generated(module C : Cascade) : Real[Fin 8] !{} =
+    let up <- kernel(C, true)
+    let p <- mixed(C)
+    let start <- equilibrium(C)
+    let identity = for i : Fin 8, j : Fin 8. select(i == j, 1.0, 0.0)
+    return matmul(expm(3.0 * (p - identity)), matmul(up, start))
+
+define clocked_at(module C : Cascade, s : Int) : Real !{} =
+    let f <- clocked(C)
+    return f[s]
+
+define generated_at(module C : Cascade, s : Int) : Real !{} =
+    let f <- generated(C)
+    return f[s]
+
+property "the truncated Poisson mixture is the matrix exponential of the generator" [numbers=float64] forall (s : Int in [0, 1, 2, 3, 4, 5, 6, 7]) =
+    expect clocked_at(Uncompensated, s) == generated_at(Uncompensated, s) within 1e-12
+    expect clocked_at(Compensated, s) == generated_at(Compensated, s) within 1e-12
 
 test "Poisson attempts against the matrix exponential of the generator" [numbers=float64] =
-    expect clocked_part(Uncompensated, 0) == 0.57931835157691677682 within 1e-12
-    expect clocked_part(Uncompensated, 1) == 0.13433530280952415935 within 1e-12
-    expect clocked_part(Compensated, 0) == 0.6447009223952909767 within 1e-12
-    expect clocked_part(Compensated, 1) == 0.10149924858504427574 within 1e-12
+    expect clocked_summary(Uncompensated) == [0.57931835157691677682, 0.13433530280952415935] within 1e-12
+    expect clocked_summary(Compensated) == [0.6447009223952909767, 0.10149924858504427574] within 1e-12
 ```
 
 ## McClelland et al. 1995
@@ -185,14 +202,11 @@ module KimFanselow : Fit
     export define parameters() : Real[Fin 5] !{} =
         return [0.05, 0.04, 0.011, 0.8, 0.03]
 
-# One day of Eqs. 3 and 5 as an `update` of (S_h, S_c), with the cortical
-# retention recomputed from the day's hippocampal strength. A lesioned
-# hippocampus holds no strength.
+# One day of Eqs. 3 and 5: H' = (1 - D_h) H and S' = (1 - D_c - C H) S + C H.
+# A lesioned hippocampus holds no strength.
 define day(w : Real[Fin 5], state : Real[Fin 2], intact : Bool) : Real[Fin 2] !{} =
     let h = select(intact, state[0], 0.0)
-    let retention = [1.0 - w[0], 1.0 - w[2] - w[1] * h]
-    let sensitivity = [0.0, w[1]]
-    Mo.update[2]([h, state[1]], retention, sensitivity, h)
+    return [(1.0 - w[0]) * h, (1.0 - w[2] - w[1] * h) * state[1] + w[1] * h]
 
 # Lesion on day `lesion` (or a sham operation), test ten days later.
 define tested(module F : Fit, lesion : Int, sham : Bool) : Real[Fin 2] !{} =

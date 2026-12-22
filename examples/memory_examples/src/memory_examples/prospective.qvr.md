@@ -13,62 +13,81 @@ Let $C_1$ and $C_2$ be the probabilities of detecting that colors match and that
 
 $$b = \begin{cases} C_1 + (1 - C_1)\, c & \text{match}\\ (1 - C_2)\, c & \text{nonmatch.} \end{cases}$$
 
-The three responses thus have probabilities $q$, $(1 - q)\, b$ and $(1 - q)(1 - b)$, which [`replace`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) computes from $q$ and the weights $b$ and $1 - b$.
+The three responses thus have probabilities $q$, $(1 - q)\, b$ and $(1 - q)(1 - b)$, which the program `tree` computes as an [interruption](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) with probability $q$ of a color judgement with the weights $b$ and $1 - b$.
 
 The test gives all twelve probabilities for the four kinds of trial, with $P = 1/2$, $M_1 = M_2 = 3/4$, $g = 0.08$, $C_1 = 0.8$, $C_2 = 0.6$ and $c = 1/2$. For a target trial, for instance, $q = \tfrac12(\tfrac34 + \tfrac14 \cdot 0.08) = 77/200$. The test checks the response law of the tree at this one parameter vector; it does not estimate the parameters or reproduce the fit that the study reports.
 
 ```qvr
-import std.data as D
 import std.math as M
-import interaction as R
+import interaction as I
 import memory_mechanisms.chance as Ch
+
+object Trial : FinSet 1
+object Gate : FinSet 2
 
 family Answer : Type deriving (Eq)
     constructor Intention : Answer
     constructor ColorMatch : Answer
     constructor ColorNonmatch : Answer
 
-# The task declines no trial.
-family NoProblem : Type deriving (Eq)
-    constructor Impossible : NoProblem
-
 family Parameters : Type = {preparation : Real, target_detection : Real, nontarget_detection : Real, target_guess : Real, match_detection : Real, nonmatch_detection : Real, match_guess : Real}
 
-define responses(params : Parameters, target : Bool, color_matches : Bool) : D.Result[R.Problem[NoProblem], D.List[R.Branch[Int, Answer]]] !{} =
+# The position of an answer in the response law: the intention is 0, a
+# color match 1 and a color nonmatch 2.
+define position(answer : Answer) : Int !{} =
+    case answer
+        Intention =>
+            let intention = 0
+            return intention
+        ColorMatch =>
+            let matched = 1
+            return matched
+        ColorNonmatch =>
+            let unmatched = 2
+            return unmatched
+
+# The prospective response interrupts the color judgement with probability
+# q; otherwise the color report is a match with probability b.
+program tree(q : Real, b : Real, outcome : Int) : Trial -> Trial
+    let gate = [1.0 - q, q]
+    let judged = [0.0, b, 1.0 - b]
+    let interruption = [1.0, 0.0, 0.0]
+    marginalize stopped : Gate <- Categorical(probs=gate)
+        let law = select(stopped == 1, interruption, judged)
+        observe outcome <- Categorical(probs=law)
+    return outcome
+
+define weigh_tree(q : Real, b : Real, outcome : Int) : Int * Real !{} =
+    handle score with I.weigh[Int](0.0) in
+        tree(q, b, outcome)
+
+define responses(params : Parameters, target : Bool, color_matches : Bool, response : Answer) : Real !{} =
     let judged_target = select(target, params.target_detection, 0.0)
     let uncertain = 1.0 - select(target, params.target_detection, params.nontarget_detection)
     let intention = params.preparation * (judged_target + uncertain * params.target_guess)
     let detected = select(color_matches, params.match_detection, params.nonmatch_detection)
     let match_report = select(color_matches, detected, 0.0) + (1.0 - detected) * params.match_guess
-    let matching : R.Branch[Int, Answer] = {weight = match_report, state = 0, action = ColorMatch}
-    let nonmatching : R.Branch[Int, Answer] = {weight = 1.0 - match_report, state = 0, action = ColorNonmatch}
-    R.replace[Int, Answer, NoProblem](intention, 0, Intention, D.Cons(matching, D.Cons(nonmatching, D.Nil)))
+    let outcome <- position(response)
+    let run <- weigh_tree(intention, match_report, outcome)
+    return exp(run[1])
 
 define fixture(target : Bool, matches : Bool, response : Answer) : Real !{} =
     let params : Parameters = {preparation = 0.5, target_detection = 0.75, nontarget_detection = 0.75, target_guess = 0.08, match_detection = 0.8, nonmatch_detection = 0.6, match_guess = 0.5}
-    let possible <- responses(params, target, matches)
-    case possible
-        D.Ok(law) =>
-            R.mass[Int, Answer](matches_response, law)
-        D.Err(_) =>
-            return -1.0
-where
-    define matches_response(state : Int, answer : Answer) : Bool !{} =
-        return answer == response
+    responses(params, target, matches, response)
 
-test "the four prospective-memory trial cells preserve the complete response law" =
-    expect fixture(true, true, Intention) == 77/200 exactly
-    expect fixture(true, true, ColorMatch) == 1107/2000 exactly
-    expect fixture(true, true, ColorNonmatch) == 123/2000 exactly
-    expect fixture(true, false, Intention) == 77/200 exactly
-    expect fixture(true, false, ColorMatch) == 123/1000 exactly
-    expect fixture(true, false, ColorNonmatch) == 123/250 exactly
-    expect fixture(false, true, Intention) == 1/100 exactly
-    expect fixture(false, true, ColorMatch) == 891/1000 exactly
-    expect fixture(false, true, ColorNonmatch) == 99/1000 exactly
-    expect fixture(false, false, Intention) == 1/100 exactly
-    expect fixture(false, false, ColorMatch) == 99/500 exactly
-    expect fixture(false, false, ColorNonmatch) == 99/125 exactly
+test "the four prospective-memory trial cells preserve the complete response law" [numbers=float64] =
+    expect fixture(true, true, Intention) == 77.0 / 200.0 within 1e-15
+    expect fixture(true, true, ColorMatch) == 1107.0 / 2000.0 within 1e-15
+    expect fixture(true, true, ColorNonmatch) == 123.0 / 2000.0 within 1e-15
+    expect fixture(true, false, Intention) == 77.0 / 200.0 within 1e-15
+    expect fixture(true, false, ColorMatch) == 123.0 / 1000.0 within 1e-15
+    expect fixture(true, false, ColorNonmatch) == 123.0 / 250.0 within 1e-15
+    expect fixture(false, true, Intention) == 1.0 / 100.0 within 1e-15
+    expect fixture(false, true, ColorMatch) == 891.0 / 1000.0 within 1e-15
+    expect fixture(false, true, ColorNonmatch) == 99.0 / 1000.0 within 1e-15
+    expect fixture(false, false, Intention) == 1.0 / 100.0 within 1e-15
+    expect fixture(false, false, ColorMatch) == 99.0 / 500.0 within 1e-15
+    expect fixture(false, false, ColorNonmatch) == 99.0 / 125.0 within 1e-15
 ```
 
 ## Smith and Bayen 2004
@@ -92,8 +111,6 @@ The multinomial processing tree (MPT) of Horn et al. shares the preparation and 
 For the constrained fit, set $M_1=M_2$ and the two guessing rates to the values that the study uses. This preserves the three coded cells for each input type, including those of Experiments 2A and 2B after the projection onto coded categories. A difference in response instructions can also affect timing and whether two responses occur, and these observables cannot be recovered from the three-way projection ([Horn et al., 2011, Fig. 1 and appendix](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#horn-et-al-2011); [Blondelle et al., 2024](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#blondelle-et-al-2024)).
 
 ```qvr
-object Trial : FinSet 1
-
 # The probability of the intention response on a target or nontarget, and of
 # a Yes color report on a match or nonmatch.
 define intended(p : Real, m1 : Real, m2 : Real, g : Real, target : Bool) : Real !{} =
@@ -127,15 +144,7 @@ define pooled(params : Parameters, target : Bool, matches : Bool, response : Ans
     return select(response == Intention, with_yes + with_no, select(response == ColorMatch, yes, no))
 
 define tree_mass(params : Parameters, target : Bool, matches : Bool, response : Answer) : Real !{} =
-    let possible <- responses(params, target, matches)
-    case possible
-        D.Ok(law) =>
-            R.mass[Int, Answer](matching_answer, law)
-        D.Err(_) =>
-            return -1.0
-where
-    define matching_answer(state : Int, answer : Answer) : Bool !{} =
-        return answer == response
+    responses(params, target, matches, response)
 
 define fitted(p : Real, m : Real) : Parameters !{} =
     return {preparation = p, target_detection = m, nontarget_detection = m, target_guess = 0.1, match_detection = 0.8, nonmatch_detection = 0.65, match_guess = 0.5}
@@ -299,7 +308,7 @@ The same readout applies to three of the models that Strickland et al. fit: (i) 
 
 Strickland et al. report that the fits of constrained PMDC were visually similar to those of the top model, while the information criterion favored the top model in both experiments. The recovery checks in the supplement concern the chosen generating values, trial counts, and priors. Recovery of the full model showed greater uncertainty for the rate variances, and fixing those variances improved the recovery of some mean rates. Allowing non-decision time to vary weakened the focality contrast in thresholds and removed the nonword increase in Experiment 1. These comparisons leave three alternatives outside the assessed model: serial checking, within-trial feedback between accumulators, and a separate failure to retrieve or initiate the intention ([Strickland et al., 2018, Tables 2 and 7, SI Tables 3–5 and 10, Figs. 2–4, 9, 12, 19, and 23](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#strickland-et-al-2018)).
 
-For instance, take the rounded estimates for focal targets in Experiment 1, with $A=.34$, $t_0=.13$, and $(B,v,s)$ equal to $(1.11,2.48,.39)$, $(1.30,.49,1.49)$, and $(1.19,-1.56,1.08)$ for the prospective, word, and nonword responses, respectively. In the latency bin $(.5,.8]$ seconds, the joint masses of the three responses are $.8432294064$, $.0532062707$, and $.0001212809$, and their sum equals the change over the bin in the probability that no clock has finished. The package has no test of these masses. The values use one parameter vector assembled from reported summaries and do not use the published posteriors of the participants.
+For instance, take the rounded estimates for focal targets in Experiment 1, with $A=.34$, $t_0=.13$, and $(B,v,s)$ equal to $(1.11,2.48,.39)$, $(1.30,.49,1.49)$, and $(1.19,-1.56,1.08)$ for the prospective, word, and nonword responses, respectively. In the latency bin $(.5,.8]$ seconds, the joint masses of the three responses are $.8432294064$, $.0532062707$, and $.0001212809$, and their sum equals the change over the bin in the probability that no clock has finished. The values use one parameter vector assembled from reported summaries and do not use the published posteriors of the participants.
 
 
 ## Heathcote et al. 2015

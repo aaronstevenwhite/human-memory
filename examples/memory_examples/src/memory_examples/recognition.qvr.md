@@ -167,6 +167,8 @@ test "the confidence distributions against integration of the normal density" [n
     expect drawn_mass(Other, WhichList, 3) == 0.11916322545935547398 within 1e-12
     expect drawn_mass(Lure, OldNew, 2) == 0.19717113162805566035 within 1e-12
     expect drawn_mass(Lure, OldNew, 5) == 0.080756659233771046496 within 1e-12
+    expect drawn_mass(Other, OldNew, 0) == 0.020101591871201259581 within 1e-12
+    expect drawn_mass(Other, OldNew, 5) == 0.56746200446773315389 within 1e-12
 
 # The z-transformed ROC of Fig. 3: old/new hit rates of the drawn model at
 # false-alarm rates .1 to .9, and the least-squares line through them.
@@ -189,17 +191,19 @@ define intercept(recollection : Real, separation : Real) : Real !{} =
     let line <- zroc(recollection, separation)
     return line[0]
 
-define slope(recollection : Real, separation : Real) : Real !{} =
-    let line <- zroc(recollection, separation)
-    return line[1]
-
 test "the z-transformed ROCs of Fig. 3 against an independent fit" [numbers=float64] =
-    expect intercept(0.33, 0.42) == 0.802213761751175216 within 1e-12
-    expect slope(0.33, 0.42) == 0.78428898142516403239 within 1e-12
-    expect intercept(0.67, 0.42) == 1.2864847544851770082 within 1e-12
-    expect slope(0.67, 0.42) == 0.61345702561481368404 within 1e-12
-    expect intercept(0.5, 0.94) == 1.4026680008829323254 within 1e-12
-    expect slope(0.5, 0.94) == 0.78910895886541885279 within 1e-12
+    expect zroc(0.33, 0.42) == [0.802213761751175216, 0.78428898142516403239] within 1e-12
+    expect zroc(0.67, 0.42) == [1.2864847544851770082, 0.61345702561481368404] within 1e-12
+    expect zroc(0.5, 0.94) == [1.4026680008829323254, 0.78910895886541885279] within 1e-12
+
+# The values printed in the text of Fig. 3: intercepts .80, 1.28 and 1.39,
+# and slopes .79 and about .79 for the curves at (.33, .42) and (.5, .94).
+# The fit above reproduces each within .015. The printed slope .58 at
+# (.67, .42) is not reproduced: the fit gives .613.
+test "the z-transformed ROCs of Fig. 3 against the printed values" [numbers=float64] =
+    expect zroc(0.33, 0.42) == [0.80, 0.79] within 0.015
+    expect intercept(0.67, 0.42) == 1.28 within 0.015
+    expect zroc(0.5, 0.94) == [1.39, 0.79] within 0.015
 ```
 
 ## Shiffrin and Steyvers 1997
@@ -208,7 +212,7 @@ Retrieving Effectively from Memory (REM; Shiffrin and Steyvers, 1997) also uses 
 
 The odds are the mean of the likelihood ratios, which `pool` computes with unit contents before division by the number of images. Under REM.1, these odds assume unit prior odds and, under the hypothesis that the probe is old, one image of the same item that is equally likely to be any of the images. The response applies the same strict threshold at one, or the ordered confidence criteria with the same convention at a boundary.
 
-The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the distractor and $96883/18000$ for the target, and thus a correct rejection and a hit respectively. We calculated these two values from the published parameters, and no test in the package checks them ([Shiffrin and Steyvers, 1997, Eqs. 1–4, Fig. 1, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
+The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the distractor and $96883/18000$ for the target, and thus a correct rejection and a hit respectively ([Shiffrin and Steyvers, 1997, Eqs. 1–4, Fig. 1, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
 
 ```qvr
 object Value : {v0, v1, v2, v3, v4, v5, v6, rest}
@@ -262,11 +266,23 @@ define likelihood(probe : D.List[String], image : D.List[String]) : Real !{} =
     let o <- compare.tape1_symbols(image)
     compare.weight(i, o, w, lim)
 
-define add(total : Real, ratio : Real, image : D.List[String]) : Real !{} =
-    return total + ratio
+# The odds pool the likelihood ratios of the images: a trace memory whose
+# match is the ratio and whose content is their sum.
+module Images : A.TraceMemory
+    export family Trace : Type = D.List[String]
+    export family Cue : Type = D.List[String]
+    export family Content : Type = Real
+    export define zero() : Real !{} =
+        return 0.0
+    export define match(probe : D.List[String], image : D.List[String]) : Real !{} =
+        likelihood(probe, image)
+    export define accumulate(total : Real, ratio : Real, image : D.List[String]) : Real !{} =
+        return total + ratio
+
+module PooledImages = A.Pooled(Images)
 
 define odds(probe : D.List[String], images : D.List[D.List[String]]) : Real !{} =
-    let total <- A.pool[D.List[String], D.List[String], Real](0.0, add, likelihood, probe, images)
+    let total <- PooledImages.read(probe, images)
     let n <- D.length(images)
     return total / real(n)
 
@@ -291,6 +307,8 @@ For a fixed finite set of studied feature vectors and test probes, the encoding 
 
 Any collapsed value at a queried coordinate always gives the same mismatch factor and receives the same later storage updates. These conditions give equality of both the transition law and the observation law, including the dependence across test probes that a shared store induces. The quotient holds for comparisons known in advance. An arbitrarily generated probe may itself have a value in the pooled tail, whose identity and base rate would then matter ([Shiffrin and Steyvers, 1997, Storage, Retrieval, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
 
+The code checks the quotient on the first two features of the two words of Fig. 1, with two storage attempts per feature, not on the four features of the figure, whose enumeration runs for about an hour. Two features still exercise the dependence that the shared store induces between the two test probes. A second distractor, which shares its first value with the target, exercises the case in which two probes share a value at a coordinate. The expected values are our own enumeration of every stored image, not values from the source.
+
 ```qvr
 # The Fig. 1 study on the first two features of each vector: two words, two
 # storage attempts per feature with u* = .5, and a stored value copied with
@@ -307,17 +325,14 @@ define studied(word : Int) : Int[Fin 2] !{} =
     else
         return [3, 2]
 
-define distractor() : Int[Fin 2] !{} =
-    return [2, 3]
-
 define target() : Int[Fin 2] !{} =
     return [6, 1]
 
 # The values a stored feature can take that the two probes tell apart at a
 # coordinate: none, the distractor's value, the target's value, and any
-# other value, pooled.
-define classes(k : Int) : Int[Fin 4] !{} =
-    let d <- distractor()
+# other value, pooled. When the two probes share a value, the third class
+# is empty.
+define classes(d : Int[Fin 2], k : Int) : Int[Fin 4] !{} =
     let t <- target()
     return [0, d[k], t[k], -1]
 
@@ -329,10 +344,10 @@ define stored_probability(studied : Int, value : Int) : Real !{} =
     let empty = exp(real(n) * log(1.0 - u))
     return (1.0 - empty) * (c * select(studied == value, 1.0, 0.0) + (1.0 - c) * g)
 
-define stored_law(studied : Int, k : Int) : Real[Fin 4] !{} =
+define stored_law(d : Int[Fin 2], studied : Int, k : Int) : Real[Fin 4] !{} =
     let u <- attempt_rate()
     let n <- attempts()
-    let values <- classes(k)
+    let values <- classes(d, k)
     let empty = exp(real(n) * log(1.0 - u))
     let first <- stored_probability(studied, values[1])
     let second <- stored_probability(studied, values[2])
@@ -340,11 +355,11 @@ define stored_law(studied : Int, k : Int) : Real[Fin 4] !{} =
     return [empty, first, distinct, 1.0 - empty - first - distinct]
 
 # The ratio of Eq. 4A that each stored class contributes against a probe.
-define ratio_table(probe : Int[Fin 2]) : Real[Fin 2, Fin 4] !{} =
-    traverse(for k : Fin 2. k, k -> coordinate_ratios(probe[k], k))
+define ratio_table(d : Int[Fin 2], probe : Int[Fin 2]) : Real[Fin 2, Fin 4] !{} =
+    traverse(for k : Fin 2. k, k -> coordinate_ratios(d, probe[k], k))
 
-define coordinate_ratios(value : Int, k : Int) : Real[Fin 4] !{} =
-    let values <- classes(k)
+define coordinate_ratios(d : Int[Fin 2], value : Int, k : Int) : Real[Fin 4] !{} =
+    let values <- classes(d, k)
     let shown <- name(value)
     let empty : D.List[String] = D.Nil
     let probe = D.Cons(shown, empty)
@@ -358,49 +373,62 @@ define class_ratio(probe : D.List[String], value : Int) : Real !{} =
 # The probabilities of the 16 stored-class vectors of one word's image,
 # coordinates in base 4 with the first most significant, and their ratios
 # against a probe: both are products over the features.
-define image_law(word : Int) : Real[Fin 16] !{} =
+define image_law(d : Int[Fin 2], word : Int) : Real[Fin 16] !{} =
     let values <- studied(word)
-    let laws <- traverse(for k : Fin 2. k, k -> stored_law(values[k], k))
+    let laws <- traverse(for k : Fin 2. k, k -> stored_law(d, values[k], k))
     return for c : Fin 16. laws[0, c / 4] * laws[1, c % 4]
 
 define image_ratios(table : Real[Fin 2, Fin 4]) : Real[Fin 16] !{} =
     return for c : Fin 16. table[0, c / 4] * table[1, c % 4]
 
-# Study and test: one latent over the stored classes of both images, and
-# the two responses observed, so that the four records receive the joint law
-# that the shared store induces.
-program study_and_test(law : Real[Fin 256], rejects : Real[Fin 256], accepts : Real[Fin 256], rejected : Bool, accepted : Bool) : Trial -> Trial
+# Study and test: one latent over the stored classes of both images, and the
+# record of both responses observed at once, so that the four records
+# receive the joint law that the shared store induces. A record is numbered
+# 2 r + a for the rejection r of the distractor and the acceptance a of the
+# target.
+object Record : FinSet 4
+
+program study_and_test(law : Real[Fin 256], records : Real[Fin 256, Fin 4], record : Int) : Trial -> Trial
     marginalize s : Stored <- Categorical(probs=law)
-        let one = rejects[s]
-        let two = accepts[s]
-        observe rejected <- Bernoulli(probs=one)
-        observe accepted <- Bernoulli(probs=two)
-    return accepted
+        let outcome = records[s]
+        observe record <- Categorical(probs=outcome)
+    return record
 
-define tested(law : Real[Fin 256], rejects : Real[Fin 256], accepts : Real[Fin 256], rejected : Bool, accepted : Bool) : Bool * Real !{} =
-    handle score with Ch.weigh[Bool](0.0) in
-        study_and_test(law, rejects, accepts, rejected, accepted)
+define tested(law : Real[Fin 256], records : Real[Fin 256, Fin 4], record : Int) : Int * Real !{} =
+    handle score with Ch.weigh[Int](0.0) in
+        study_and_test(law, records, record)
 
-define recognition(rejected : Bool, accepted : Bool) : Real !{} =
-    let d <- distractor()
+define recognition(d : Int[Fin 2], rejected : Bool, accepted : Bool) : Real !{} =
     let t <- target()
-    let against_d <- ratio_table(d)
-    let against_t <- ratio_table(t)
-    let first <- image_law(0)
-    let second <- image_law(1)
+    let against_d <- ratio_table(d, d)
+    let against_t <- ratio_table(d, t)
+    let first <- image_law(d, 0)
+    let second <- image_law(d, 1)
     let rd <- image_ratios(against_d)
     let rt <- image_ratios(against_t)
     let law = for s : Fin 256. first[s / 16] * second[s % 16]
-    let rejects = for s : Fin 256. select(0.5 * (rd[s / 16] + rd[s % 16]) < 1.0, 1.0, 0.0)
-    let accepts = for s : Fin 256. select(0.5 * (rt[s / 16] + rt[s % 16]) > 1.0, 1.0, 0.0)
-    let run <- tested(law, rejects, accepts, rejected, accepted)
+    let rejects = for s : Fin 256. 0.5 * (rd[s / 16] + rd[s % 16]) < 1.0
+    let accepts = for s : Fin 256. 0.5 * (rt[s / 16] + rt[s % 16]) > 1.0
+    let records = for s : Fin 256, c : Fin 4. select(c / 2 == select(rejects[s], 1, 0) && c % 2 == select(accepts[s], 1, 0), 1.0, 0.0)
+    let run <- tested(law, records, 2 * select(rejected, 1, 0) + select(accepted, 1, 0))
     return exp(run[1])
 
+# The values are our own: rem.py in human-memory-notes/derivations enumerates
+# every stored value up to 90 without pooling. The source prints no law of
+# records for this design.
 test "the law of the four records of the Fig. 1 study against enumeration of every stored value" [numbers=float64] =
-    expect recognition(false, false) == 0.036276427664756604 within 1e-12
-    expect recognition(false, true) == 0.018858813095563396 within 1e-12
-    expect recognition(true, false) == 0.26870525293780329 within 1e-12
-    expect recognition(true, true) == 0.6761595063018766 within 1e-12
+    expect recognition([2, 3], false, false) == 0.036276427664756604 within 1e-12
+    expect recognition([2, 3], false, true) == 0.018858813095563396 within 1e-12
+    expect recognition([2, 3], true, false) == 0.26870525293780329 within 1e-12
+    expect recognition([2, 3], true, true) == 0.6761595063018766 within 1e-12
+
+# A distractor that shares the target's value 6 at the first feature, so
+# that one stored value is compared with both probes at the same value.
+test "the law of the four records when the distractor shares a value with the target" [numbers=float64] =
+    expect recognition([6, 3], false, false) == 0.016363207840353666 within 1e-12
+    expect recognition([6, 3], false, true) == 0.53670128739744016 within 1e-12
+    expect recognition([6, 3], true, false) == 0.28861847276220631 within 1e-12
+    expect recognition([6, 3], true, true) == 0.158317032 within 1e-12
 ```
 
 The later variants each add a mechanism. REM.2 concatenates pairs and compares both half-images when one word is recognized. Flattening those halves reproduces the single-word odds, while recalling the word's associate requires the identity of the pair. REM.3 compares the studied pair against previously encoded pairs to decide whether to add an image or to complete the strongest qualifying image, with different numbers of storage attempts in the two cases. Its component for recognition odds survives if the resulting images are given.
@@ -415,11 +443,21 @@ define pair_ratio(probe : D.List[String], pair : Pair) : Real !{} =
     let b <- likelihood(probe, pair.second)
     return 0.5 * (a + b)
 
-define add_pair(total : Real, ratio : Real, pair : Pair) : Real !{} =
-    return total + ratio
+module Pairs : A.TraceMemory
+    export family Trace : Type = Pair
+    export family Cue : Type = D.List[String]
+    export family Content : Type = Real
+    export define zero() : Real !{} =
+        return 0.0
+    export define match(probe : D.List[String], pair : Pair) : Real !{} =
+        pair_ratio(probe, pair)
+    export define accumulate(total : Real, ratio : Real, pair : Pair) : Real !{} =
+        return total + ratio
+
+module PooledPairs = A.Pooled(Pairs)
 
 define pair_odds(probe : D.List[String], pairs : D.List[Pair]) : Real !{} =
-    let total <- A.pool[Pair, D.List[String], Real](0.0, add_pair, pair_ratio, probe, pairs)
+    let total <- PooledPairs.read(probe, pairs)
     let n <- D.length(pairs)
     return total / real(n)
 

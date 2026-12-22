@@ -19,6 +19,7 @@ The other modules are imported by their own names, and each owns the explanation
 - [`memory_mechanisms.interference`](memory_mechanisms/interference.qvr.md) defines binding, cued activation and two choice rules for direct retrieval in an interference model of working memory.
 - [`memory_mechanisms.motor`](memory_mechanisms/motor.qvr.md) defines multi-rate motor adaptation, for one trial and over a schedule.
 - [`memory_mechanisms.choice`](memory_mechanisms/choice.qvr.md) defines ratings from ordered criteria and retrieval against a noisy threshold.
+- [`memory_mechanisms.chance`](memory_mechanisms/chance.qvr.md) defines a finite chance effect whose handlers return the exact law of a chain of dependent draws, and the handler `weigh`, which totals the log weight of a program's observations.
 
 The example [recall across sessions](memory_mechanisms/examples/fact_recall.qvr.md) combines base-level activation with the noisy threshold.
 

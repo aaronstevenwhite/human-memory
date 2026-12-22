@@ -33,7 +33,7 @@ w_i(c)=b_i\exp(\beta\,\mathbf 1_{c\in F_i})
 \tag{2}
 $$
 
-and it is retrieved with probability $w_i(c)/\sum_j w_j(c)$. Phrases that do not match the cue compete as well. The Parser Linking examples take $\alpha=1$ and either $\beta=1$ or $\beta=0$, the second of which leaves recency alone. [`memory_mechanisms.interference.gumbel_probabilities`](interference.qvr.md) computes these probabilities from the scores $\log w_i(c)$ at scale one.
+and it is retrieved with probability $w_i(c)/\sum_j w_j(c)$. Phrases that do not match the cue compete as well. The Parser Linking examples take $\alpha=1$ and either $\beta=1$ or $\beta=0$, the second of which leaves recency alone. [`memory_mechanisms.choice.Gumbel.probabilities`](choice.qvr.md#choosing-among-alternatives) computes these probabilities from the scores $\log w_i(c)$ at scale one.
 
 The match in (2) has the form of (1) if the number of categories is finite. The features of the cue are a constant and an indicator of its category, and those of a phrase are a constant and an indicator of each category in $F_i$. For a nonempty set of phrases, the sums $W=\sum_i b_i$ and $W_c=\sum_{i:c\in F_i} b_i$ give the denominator $Z_c=W+(e^\beta-1)W_c$. A target $j$ whose age and features are known then has probability $w_j(c)/Z_c$, as before. With the further sums $L=\sum_i b_i\log b_i$ and $L_c=\sum_{i:c\in F_i}b_i\log b_i$, the entropy is
 
@@ -64,7 +64,7 @@ The following module computes both values with `memory_mechanisms` and the `stat
 
 <!-- compile: false, because it imports state_measures, a package of the Parser Linking workspace on which memory_mechanisms does not depend -->
 ```qvr
-import memory_mechanisms.interference as Memory
+import memory_mechanisms.choice as Memory
 import state_measures as Measures
 
 record Request { ages : Real[Fin 2], matches : Real[Fin 2], match_bonus : Real }
@@ -74,7 +74,7 @@ define retrieval_request(state : ParserState) : Request !{} =
     return state.request
 
 define choice(request : Request) : Real[Fin 2] !{} =
-    Memory.gumbel_probabilities[2](-log(1.0 + request.ages) + request.match_bonus * request.matches, 1.0)
+    Memory.Gumbel.probabilities[2](-log(1.0 + request.ages) + request.match_bonus * request.matches, 1.0)
 
 define request_readout(view : Measures.View[Request, Measures.Prefix](../../Measures.Point)) : Real[Fin 2] !{} =
     Measures.point[Request, Real[Fin 2], Measures.Prefix](choice, view)

@@ -1,49 +1,27 @@
 ---
 title: "Interfaces between cognitive models"
-description: "Events with occurrence and availability times, and processes that connect parsing, memory and vision models using only available information."
+description: "Clocks, events with occurrence and availability times, and processes that connect parsing, memory and vision models using only available information."
 ---
 
 Two cognitive models must share some conventions before the output of one can be the input of the other. Models of parsing, memory and vision represent different things, but each receives information over time and produces something that others can use. This module states the two things that such models must agree on: a clock, and a distinction between when something happened and when it became known.
 
 ## Events and availability
 
-An `Event` records when something occurred, when it became available to the model, and what it was. The two times differ, for instance, when a memory of an earlier event is retrieved. A `Clock` is a function that states whether one time is at or before another, so any ordered set of times can be used.
+An `Event` records when something occurred, when it became available to the model, and what it was. The two times differ, for instance, when a memory of an earlier event is retrieved. `Clock` is the signature of a clock: a type of times and an operation `before` that states whether one time is at or before another, so any ordered set of times can be used. `Payload` is the signature of what events report.
 
-`prefix` returns the events of a history $h$ that are available at time $t$,
+The prefix of a history $h$ at time $t$ is the list of its events that are available at $t$,
 
 $$h|_t = \{ e \in h : \mathrm{available}(e) \leq t \},$$
 
-in their original order. For instance, a report that describes time 0 and arrives at time 2 first enters the history available to the model at time 2, and both of its times are preserved. `prefix` consults only the availability time, and it applies whatever relation the caller passes as the clock without checking that the relation is an order.
+in their original order. For instance, a report that describes time 0 and arrives at time 2 first enters the history available to the model at time 2, and both of its times are preserved. The prefix consults only the availability time, and it applies whatever relation the clock gives without checking that the relation is an order.
 
 ## Processes
 
-A `Process` consists of a function that restricts a history to a time and a function that evaluates the result. `query` applies these functions in sequence,
+A process evaluates the part of a history that is available at a time. Given a restriction of histories to times and an evaluator $F$, the process's output at $t$ is
 
-$$\mathrm{query}(t, h) = F(t,\, h|_t).$$
+$$F(t,\, h|_t).$$
 
-When two histories have the same restriction at $t$, a process thus gives the same output at $t$ for each, by the definition of `query`. This is a statement about the restriction that the caller supplies: it bears on a model only if that restriction removes the information that becomes available after $t$. Since `Process` accepts any restriction, the history can be a list of events, a sampled signal or a continuous signal.
-
-The following block defines the three types and the two operations. All five are pure, and none can fail.
-
-```qvr
-import std.data as D
-
-export family Clock[T : Type] : Type = T * T -> Bool !{}
-
-export family Event[T : Type, A : Type] : Type = { occurred : T, available : T, value : A }
-
-export family Process[T : Type, H : Type, L : Type] : Type = { restrict : T * H -> H !{}, evaluate : T * H -> L !{} }
-
-export define query[T : Type, H : Type, L : Type](process : Process[T, H, L], through : T, history : H) : L !{} =
-    let inputs <- process.restrict(through, history)
-    process.evaluate(through, inputs)
-
-export define prefix[T : Type, A : Type](clock : Clock[T], through : T, history : D.List[Event[T, A]]) : D.List[Event[T, A]] !{} =
-    D.filter[Event[T, A]](ready, history)
-where
-    define ready(event : Event[T, A]) : Bool !{} =
-        clock(event.available, through)
-```
+When two histories have the same restriction at $t$, a process thus gives the same output at $t$ for each. This is a statement about the restriction: it bears on a model only if that restriction removes the information that becomes available after $t$. Since a process accepts any restriction, the history can be a list of events, a sampled signal or a continuous signal.
 
 ## Composing history restrictions
 
@@ -53,11 +31,24 @@ $$\mathrm{restrict}(s, \mathrm{restrict}(t, h)) = \mathrm{restrict}(\mathrm{earl
 
 For a list filtered by availability on a totally ordered clock, a report survives both cuts exactly when it is available at the earlier time, and so the two sides retain the same events in the same order. A provider for another representation states the domain of times on which its clock is valid and interprets the equation on that domain.
 
-When Quivers loads a provider whose carriers are finite and enumerable, it checks the equation exhaustively. For histories over real time it records the equation as assumed, and so the equation is then an obligation of the provider that no check discharges. The provider determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator.
+When Quivers loads a provider whose carriers are finite and enumerable, it checks the equation exhaustively. For histories over real time it records the equation as assumed, and so the equation is then an obligation of the provider that no check discharges.
 
-`Observe` takes a `HistoryCut` provider. The `at` operation of the resulting module builds a `Process` from that provider's restriction and the evaluator that the caller passes, and then runs `query`. The next block declares the signature and the module.
+`EventPrefix(K, V)` is the provider for lists of events: its histories are lists of events with times of the clock `K` and values of `V`, its restriction is the prefix above, and its `earlier` is the earlier of two times under `K.before`. `Observe` takes any `HistoryCut` provider, and the `at` operation of the resulting module restricts a history to a time with the provider's restriction and then evaluates the result with the evaluator that the caller passes. The provider determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator. The next block declares the signatures, the event provider and `Observe`.
 
 ```qvr
+import std.data as D
+
+#! A type of times and whether one time is at or before another.
+export signature Clock
+    family Time : Type
+    define before(s : Time, t : Time) : Bool !{}
+
+#! What an event reports.
+export signature Payload
+    family Value : Type
+
+export family Event[T : Type, A : Type] : Type = { occurred : T, available : T, value : A }
+
 export signature HistoryCut
     family Time : Type
     family History : Type
@@ -66,10 +57,29 @@ export signature HistoryCut
     equations
         nested : restrict(s, restrict(t, h)) = restrict(earlier(s, t), h)
 
+#! Lists of events, cut to the events available by a time, in order.
+export module EventPrefix(K : Clock, V : Payload) : HistoryCut
+    export family Time : Type = K.Time
+    export family History : Type = D.List[Event[K.Time, V.Value]]
+
+    export define earlier(s : K.Time, t : K.Time) : K.Time !{} =
+        let first <- K.before(s, t)
+        if first then
+            return s
+        else
+            return t
+
+    export define restrict(through : K.Time, history : D.List[Event[K.Time, V.Value]]) : D.List[Event[K.Time, V.Value]] !{} =
+        D.filter[Event[K.Time, V.Value]](ready, history)
+    where
+        define ready(event : Event[K.Time, V.Value]) : Bool !{} =
+            K.before(event.available, through)
+
+#! A process: the evaluation of the history available at a time.
 export module Observe(H : HistoryCut)
     export define at[L : Type](evaluate : H.Time * H.History -> L !{}, through : H.Time, history : H.History) : L !{} =
-        let process : Process[H.Time, H.History, L] = {restrict = H.restrict, evaluate = evaluate}
-        query[H.Time, H.History, L](process, through, history)
+        let inputs <- H.restrict(through, history)
+        evaluate(through, inputs)
 ```
 
-The [example of active perception](cognitive_interface/examples/active_perception.qvr.md) applies these definitions to a list of reports and to a continuous signal, and its tests check the equation on particular cuts of each. [`cognitive_interface.finite`](cognitive_interface/finite.qvr.md) connects a model to an experiment.
+The [example of active perception](cognitive_interface/examples/active_perception.qvr.md) applies these definitions to a list of reports and to a continuous signal, and its tests check the equation on cuts of each. [`cognitive_interface.finite`](cognitive_interface/finite.qvr.md) connects a model to an experiment.

@@ -21,148 +21,109 @@ In the second experiment, the two processes of the [motor model](https://github.
 
 The compensation is $0$ on the first trial and $-1/2 + 3/4 = 1/4$ on the second, where the experiment ends. This is the pattern that Smith et al. (2006) term spontaneous recovery, in which compensation returns without any error because the fast process decays first. The example stipulates the two starting states, which have the signs that adaptation followed by a brief reversal would leave; it does not derive them from a training schedule.
 
-With a horizon of two inputs the single path is `Finished` with probability one. If no inputs are allowed, the path is returned as `Truncated`, with no records and with probability one.
+With a horizon of two clamp trials, the record that the experiment stopped on the second trial has probability one. With a horizon of one trial, the record that the experiment is still running has probability one.
 
-The following block defines both models, their tasks and the three checked examples.
+Each experiment is a program whose weight is the probability of its record. In the first, the study trial's mask is summed out by `marginalize`, and both ratings are observed against the one stored trace. In the second, a scan carries the two motor processes through the clamp trials, and the program observes the trial on which the experiment stopped.
 
 ```qvr
-import std.data as D
 import memory_mechanisms.choice as C
 import memory_mechanisms.motor as Motor
 import memory_mechanisms.traces as Trace
-import interaction as R
-import interaction.runs as Runs
+import interaction as I
 
-# The models here decline no input.
-family NoProblem : Type deriving (Eq)
-    constructor Impossible : NoProblem
+object Trial : FinSet 1
+object Mask : FinSet 4
+object Probe : FinSet 2
+object Stop : FinSet 3
 
-family RecognitionInput : Type
-    constructor Study : RecognitionInput
-    constructor Probe : RecognitionInput
+# The features kept by each of the four equally likely encoding masks.
+define keep(mask : Int) : Bool[Fin 2] !{} =
+    return [mask == 0 || mask == 1, mask == 0 || mask == 2]
 
-define recognition_step(traces : Real[Fin 1, Fin 2], input : RecognitionInput) : D.Result[R.Problem[NoProblem], D.List[R.Branch[Real[Fin 1, Fin 2], D.Option[Int]]]] !{} =
-    case input
-        Study =>
-            let both <- Trace.masked[2]([1.0, 1.0], [true, true])
-            let left <- Trace.masked[2]([1.0, 1.0], [true, false])
-            let right <- Trace.masked[2]([1.0, 1.0], [false, true])
-            let neither <- Trace.masked[2]([1.0, 1.0], [false, false])
-            let missing : D.Option[Int] = D.None
-            let all_kept : R.Branch[Real[Fin 1, Fin 2], D.Option[Int]] = {weight = 1.0, state = [both], action = missing}
-            let left_kept : R.Branch[Real[Fin 1, Fin 2], D.Option[Int]] = {weight = 1.0, state = [left], action = missing}
-            let right_kept : R.Branch[Real[Fin 1, Fin 2], D.Option[Int]] = {weight = 1.0, state = [right], action = missing}
-            let none_kept : R.Branch[Real[Fin 1, Fin 2], D.Option[Int]] = {weight = 1.0, state = [neither], action = missing}
-            return D.Ok(D.Cons(all_kept, D.Cons(left_kept, D.Cons(right_kept, D.Cons(none_kept, D.Nil)))))
-        Probe =>
-            let echo <- Trace.echo[1, 2]([1.0, 1.0], traces)
-            let report <- C.rating[1](echo.intensity, [0.5])
-            return D.Ok(D.Cons({weight = 1.0, state = traces, action = D.Some(report)}, D.Nil))
+# The rating of a probe of the trace stored under a mask.
+define reported(mask : Int) : Int !{} =
+    let kept <- keep(mask)
+    let trace <- Trace.masked[2]([1.0, 1.0], kept)
+    let memory <- Trace.stored[1, 2]([trace])
+    let echo <- Trace.Minerva.read[2, 2](memory, [1.0, 1.0])
+    C.rating[1](echo.intensity, [0.5])
 
-define recognition_offer(trial : Int) : D.Option[RecognitionInput] !{} =
-    if trial == 0 then
-        return D.Some(Study)
-    else
-        if trial < 3 then
-            return D.Some(Probe)
-        else
-            return D.None
+define one_hot(report : Int) : Real[Fin 2] !{} =
+    return for j : Fin 2. select(int(j) == report, 1.0, 0.0)
 
-define recognition_advance(trial : Int, input : RecognitionInput, action : D.Option[Int]) : Int * D.Option[Int] !{} =
-    return (trial + 1, action)
+# The study trial draws the mask and is summed out; both probes read the
+# trace that it stored, and the record gives the two ratings.
+program recognition(responses : Int[Fin 2]) : Trial -> Trial
+    let masks = [0.25, 0.25, 0.25, 0.25]
+    marginalize mask : Mask <- Categorical(probs=masks)
+        let report <- reported(mask)
+        let law <- one_hot(report)
+        observe responses : Probe <- Categorical(probs=law)
+    let first = responses[0]
+    return first
 
-define two_old(path : Runs.Path[Real[Fin 1, Fin 2], Int]) : Bool !{} =
-    case path.records
-        D.Cons(a, D.Cons(b, D.Nil)) =>
-            return a == 1 && b == 1 && path.status == Runs.Finished
-        _ =>
-            return false
+define weigh_recognition(responses : Int[Fin 2]) : Int * Real !{} =
+    handle score with I.weigh[Int](0.0) in
+        recognition(responses)
 
-define mixed(path : Runs.Path[Real[Fin 1, Fin 2], Int]) : Bool !{} =
-    case path.records
-        D.Cons(a, D.Cons(b, D.Nil)) =>
-            return a != b && path.status == Runs.Finished
-        _ =>
-            return false
+define recorded(first : Int, second : Int) : Real !{} =
+    let run <- weigh_recognition([first, second])
+    return exp(run[1])
 
-define recognition(want_mixed : Bool) : Real !{} =
-    let task : Runs.Protocol[Int, RecognitionInput, D.Option[Int], Int] = {offer = recognition_offer, advance = recognition_advance}
-    let result <- Runs.run[Real[Fin 1, Fin 2], Int, RecognitionInput, D.Option[Int], Int, NoProblem](3, recognition_step, task, [[0.0, 0.0]], 0)
-    case result
-        D.Err(_) =>
-            return -1.0
-        D.Ok(paths) =>
-            if want_mixed then
-                Runs.probability[Real[Fin 1, Fin 2], Int](mixed, paths)
-            else
-                Runs.probability[Real[Fin 1, Fin 2], Int](two_old, paths)
+test "joint recognition with a persistent encoding mask" [numbers=float64] =
+    expect recorded(1, 1) == 0.25 within 1e-15
+    expect recorded(1, 0) == 0.0 within 0
+    expect recorded(0, 1) == 0.0 within 0
+    expect recorded(0, 0) == 0.75 within 1e-15
 
-example "joint recognition with a persistent encoding mask" =
-    expect recognition(false) == 1/4 exactly
-    expect recognition(true) == 0/1 exactly
+# A clamp trial carries the two processes, whether the experiment is still
+# running, and the last compensation; the error is zero whatever the
+# response, and a trial after the stop leaves the state as it was.
+record Clamped {states : Real[Fin 2], active : Bool, output : Real}
 
-family Reach : Type
-    constructor Field : Real -> Reach
-    constructor Clamp : Reach
+define clamp_trial(current : Clamped, trial : Int) : Clamped !{} =
+    let output <- Motor.Parallel.expression[2](current.states, [0.5, 0.75], [0.5, 0.125])
+    let next <- Motor.Parallel.update[2](current.states, [0.5, 0.75], [0.5, 0.125], 0.0)
+    let still = current.active && output < 0.25
+    return {states = select(current.active, next, current.states), active = still, output = select(current.active, output, current.output)}
 
-define teaching_error(input : Reach, output : Real) : Real !{} =
-    case input
-        Field(force) =>
-            return force - output
-        Clamp =>
-            return 0.0
+define clamped[k : Nat]() : Clamped[Fin k] !{} =
+    let start : Clamped = {states = [-1.0, 1.0], active = true, output = 0.0}
+    scan(for t : Fin k. int(t), start, current -> t -> clamp_trial(current, t))
 
-define motor_step(state : Real[Fin 2], input : Reach) : D.Result[R.Problem[NoProblem], D.List[R.Branch[Real[Fin 2], Real]]] !{} =
-    let output <- Motor.expression[2](state)
-    let error <- teaching_error(input, output)
-    let next_state <- Motor.update[2](state, [0.5, 0.75], [0.5, 0.125], error)
-    return D.Ok(D.Cons({weight = 1.0, state = next_state, action = output}, D.Nil))
+define compensations() : Real[Fin 2] !{} =
+    let path <- clamped[2]()
+    return [path[0].output, path[1].output]
 
-define clamp_offer(active : Bool) : D.Option[Reach] !{} =
-    if active then
-        return D.Some(Clamp)
-    else
-        return D.None
+# The record of a horizon of k clamp trials is the trial on which the
+# experiment stopped, or 2 if it is still running after the k-th trial.
+define stop_law[k : Nat]() : Real[Fin 3] !{} =
+    let path <- clamped[k]()
+    let first = min(for t : Fin k. select(not path[t].active, int(t), 2))
+    return for j : Fin 3. select(int(j) == first, 1.0, 0.0)
 
-define clamp_advance(active : Bool, input : Reach, action : Real) : Bool * D.Option[Real] !{} =
-    return (active && action < 0.25, D.Some(action))
+program stopping(stopped : Int, law : Real[Fin 3]) : Trial -> Trial
+    observe stopped <- Categorical(probs=law)
+    return stopped
 
-define clamp(horizon : Int) : D.Result[R.Problem[NoProblem], D.List[Runs.Path[Real[Fin 2], Real]]] !{} =
-    let task : Runs.Protocol[Bool, Reach, Real, Real] = {offer = clamp_offer, advance = clamp_advance}
-    Runs.run[Real[Fin 2], Bool, Reach, Real, Real, NoProblem](horizon, motor_step, task, [-1.0, 1.0], true)
+define weigh_stop(stopped : Int, law : Real[Fin 3]) : Int * Real !{} =
+    handle score with I.weigh[Int](0.0) in
+        stopping(stopped, law)
 
-define rebound(horizon : Int, expected : Runs.End) : Real !{} =
-    let result <- clamp(horizon)
-    case result
-        D.Ok(D.Cons(path, D.Nil)) =>
-            case path.records
-                D.Cons(first, D.Cons(second, D.Nil)) =>
-                    if first == 0.0 && second == 0.25 && path.status == expected then
-                        return path.weight
-                    else
-                        return -1.0
-                _ =>
-                    return -1.0
-        _ =>
-            return -1.0
+define stop_probability(horizon : Int, stopped : Int) : Real !{} =
+    let two <- stop_law[2]()
+    let one <- stop_law[1]()
+    let run <- weigh_stop(stopped, select(horizon == 2, two, one))
+    return exp(run[1])
 
-example "a response-contingent clamp ends after the rebound is recorded" =
-    expect rebound(2, Runs.Finished) == 1/1 exactly
+test "a response-contingent clamp ends after the rebound is recorded" [numbers=float64] =
+    expect compensations() == [0.0, 0.25] within 1e-15
+    expect stop_probability(2, 1) == 1.0 within 0
+    expect stop_probability(2, 0) == 0.0 within 0
 
-define zero_horizon() : Real !{} =
-    let trial <- clamp(0)
-    case trial
-        D.Ok(D.Cons(path, D.Nil)) =>
-            let observed <- D.length[Real](path.records)
-            if observed == 0 && path.status == Runs.Truncated then
-                return path.weight
-            else
-                return -1.0
-        _ =>
-            return -1.0
-
-example "a zero-input budget retains unresolved trial mass" =
-    expect zero_horizon() == 1/1 exactly
+test "a horizon of one trial leaves the experiment running" [numbers=float64] =
+    expect stop_probability(1, 2) == 1.0 within 0
+    expect stop_probability(1, 0) == 0.0 within 0
 ```
 
 ## References

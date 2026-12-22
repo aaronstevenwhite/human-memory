@@ -11,7 +11,7 @@ Suppose that a fact was used at ages $t_{w,j}$, measured within the sessions, an
 
 $$P = \frac{1}{1 + e^{-(A - \tau)/s}}, \qquad A = \log \sum_j t_j^{-d},$$
 
-which combines [base-level activation](../traces.qvr.md#base-level-activation-in-act-r) with decay $d$ and a [noisy threshold](../choice.qvr.md) $\tau$ with noise of scale $s$.
+which combines [base-level activation](../forgetting.qvr.md#the-strength-of-a-history) with decay $d$ and a [noisy threshold](../choice.qvr.md#retrieval-against-a-noisy-threshold) $\tau$ with noise of scale $s$. The threshold is the Gumbel response rule between retrieval, with strength $A$, and failure, with strength $\tau$, so the example draws the response from `Respond(Gumbel)` and reads its probability from the program's weight.
 
 ## Calculation
 
@@ -21,11 +21,13 @@ The first test checks this value to within $10^{-14}$ in double precision. The s
 
 ```qvr
 import memory_mechanisms.choice as C
-import memory_mechanisms.traces as Trace
+import memory_mechanisms.forgetting as F
+
+module Recall = C.Respond(C.Gumbel)
 
 define recall_probability[k : Nat](ages : Real[Fin k], between_sessions : Real, time_scale : Real, decay : Real, threshold : Real, noise : Real) : Real !{} =
-    let activation <- Trace.base_level[k](ages + time_scale * between_sessions, decay)
-    C.threshold_probability(activation, threshold, noise)
+    let activation <- F.base_level[k](ages + time_scale * between_sessions, decay)
+    Recall.probability([activation, threshold], noise, 0)
 
 define two_sessions() : Real !{} =
     recall_probability[2]([1.0, 3.0], 6.0, 0.5, 1.0, 0.0, 1.0)
@@ -44,7 +46,7 @@ test "a long interval and large exponent approach zero recall" [numbers=float64]
 
 For the first probe of a fact in the second session, the state is the history of earlier encounters with the probed item. In the scaled-age variant of [van der Velde et al. (2026)](../../memory_mechanisms.qvr.md#van-der-velde-et-al-2026), the effective ages are $t_j=t_{w,j}+h t_b$, where $t_b$ is the time between sessions, and the base level is $A=\log\sum_j t_j^{-d}$. The recall law is $\operatorname{Bernoulli}(\operatorname{logistic}((A-\tau)/s))$, which matches Equations 1, 2, and 5 of the source. The caller specifies which of $h$, $d$, and $\tau$ varies with the interval.
 
-With known parameters, the translation preserves the conditional response law for each practice history and corresponding probe. It does not constrain the architecture's choice among competing chunks or its response times. The example above uses the exported activation and threshold operations with effective ages 4 and 6, and it checks the value $5/17$, which is the logistic transform of $\log(1/4+1/6)$.
+With known parameters, the translation preserves the conditional response law for each practice history and corresponding probe. It does not constrain the architecture's choice among competing chunks or its response times. The example above uses the exported activation and response rule with effective ages 4 and 6, and it checks the value $5/17$, which is the logistic transform of $\log(1/4+1/6)$.
 
 The model comparison in the source suggests caution about identifying a mechanism. A change in the retrieval threshold and a change in the rate of memory loss can fit the same pattern of accuracy across sessions. Because activation and threshold are separate arguments that may each depend on time, the two accounts remain distinct in state and in the interventions they allow, even when a single binary response does not distinguish them.
 

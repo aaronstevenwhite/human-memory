@@ -27,8 +27,8 @@ import std.math as M
 import std.quadrature as Q
 import std.strings as S
 import memory_mechanisms.chance as Ch
-import memory_mechanisms.interference as I
-import memory_mechanisms.motor as Motor
+import memory_mechanisms.choice as C
+import memory_mechanisms.rehearsal as B
 
 object Trial : FinSet 1
 object Component : FinSet 2
@@ -210,7 +210,7 @@ relation slots [algebra=markov]
     final newer [weight=1.0]
 ```
 
-The translation of these experiments is a derivation on paper, and no test in the package runs it. It uses the finite weighted branches of `interaction`, each marked with the token that was admitted or evicted and with the outcome of retrieval, so that the mark is available to the next transition, and it uses affine increments and retention for the strengths. For Experiment 1 with the published $r=2$, $\alpha=.39$, $\theta=.40$, $\tau=.93$ and $s=6$, enumerating the full-buffer transitions for lags 1–8 gives the residence-time probabilities above, and the accuracy at lag one is $.54931587$. This value assumes a full buffer at the start. The published fits and the start of a session involve further details of the design.
+The translation uses weighted relations over explicit buffers, each arc marked with the token that was admitted or evicted and with the outcome of retrieval, so that the mark is available to the next transition, and it uses affine increments and retention for the strengths. For Experiment 1 with the published $r=2$, $\alpha=.39$, $\theta=.40$, $\tau=.93$ and $s=6$, enumerating the full-buffer transitions for lags 1–8 gives the residence-time probabilities above, and the accuracy at lag one is $.54931587$. This value assumes a full buffer at the start. The published fits and the start of a session involve further details of the design.
 
 ```qvr
 record Design {alpha : Real, theta : Real, tau : Real, size : Real, cues : Real, delta : Real}
@@ -264,15 +264,6 @@ module Mixture : LagCurve
 
 # A history of the target: kind 0 was never admitted, kind k in 1..lag was
 # evicted on intervening trial k, and kind lag + 1 is resident at the test.
-define mark(kind : Int, lag : Int, trial : Int) : String !{} =
-    if kind == 0 || trial >= kind then
-        return "out"
-    else
-        if kind > lag || trial < kind - 1 then
-            return "held"
-        else
-            return "evicted"
-
 define marks(kind : Int, lag : Int) : D.List[String] !{} =
     if kind == 0 then
         let outs <- D.replicate(lag, "out")
@@ -299,21 +290,15 @@ define events(lag : Int) : D.List[String] !{} =
 # theta while resident and multiplying by tau after the evicting trial.
 define strength(p : Design, start : Real, kind : Int, lag : Int) : Real !{} =
     let trials = for t : Fin 8. t
-    let after <- fold(trials, [start], u -> t -> step(p, u, kind, lag, t))
-    return after[0]
+    fold(trials, start, u -> t -> step(p, u, kind, lag, t))
 
-define step(p : Design, u : Real[Fin 1], kind : Int, lag : Int, trial : Int) : Real[Fin 1] !{} =
-    if trial >= lag then
-        return u
-    else
-        let m <- mark(kind, lag, trial)
-        if m == "held" then
-            Motor.update[1](u, [1.0], [p.theta], 1.0)
-        else
-            if m == "out" then
-                Motor.update[1](u, [p.tau], [0.0], 1.0)
-            else
-                return u
+# Trial t of the history of kind k: the target is out of the buffer after
+# its eviction (and throughout when k = 0), held before the evicting trial
+# or throughout when k > lag, and leaves on the evicting trial itself.
+define step(p : Design, u : Real, kind : Int, lag : Int, trial : Int) : Real !{} =
+    let out = kind == 0 || trial >= kind
+    let held = kind > lag || trial < kind - 1
+    return select(trial >= lag, u, select(out, p.tau * u, select(held, u + p.theta, u)))
 
 define admitted(p : Design, kind : Int) : Real !{} =
     return select(kind == 0, 0.0, p.theta)
@@ -324,16 +309,24 @@ define correct(p : Design, kind : Int, lag : Int) : Real !{} =
     let g <- guess()
     return select(kind == lag + 1, 1.0, 1.0 - (1.0 - g) * exp(-u))
 
+# The displacement laws of the buffer: each of the two residents with
+# probability 1/2 in Experiments 1 and 2, and by rank in Experiment 4, whose
+# covert regime with delta zero is the uniform law.
+define uniform_law(p : Design, places : Int) : Real[Fin 3] !{} =
+    let b : B.Uniform.Params = {capacity = places, admission = p.alpha}
+    B.Uniform.displacement[3](b, places)
+
 define pairs_weights(p : Design) : pairs.Weights !{} =
     let draw = 1.0 / (p.cues - 1.0)
-    return {start = 1.0 / 30.0, skip = 1.0 - p.alpha, enter0 = p.alpha / 2.0, enter1 = p.alpha / 2.0, hit = draw, miss = draw * (1.0 - p.alpha), miss0 = draw * p.alpha / 2.0, miss1 = draw * p.alpha / 2.0, stay = 1.0 - p.alpha}
+    let e <- uniform_law(p, 2)
+    return {start = 1.0 / 30.0, skip = 1.0 - p.alpha, enter0 = p.alpha * e[0], enter1 = p.alpha * e[1], hit = draw, miss = draw * (1.0 - p.alpha), miss0 = draw * p.alpha * e[0], miss1 = draw * p.alpha * e[1], stay = 1.0 - p.alpha}
 
 define ranks(p : Design) : Real[Fin 3] !{} =
     if p.delta == 0.0 then
-        return [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0]
+        uniform_law(p, 3)
     else
-        let z = 1.0 - (1.0 - p.delta) * (1.0 - p.delta) * (1.0 - p.delta)
-        return [p.delta / z, p.delta * (1.0 - p.delta) / z, p.delta * (1.0 - p.delta) * (1.0 - p.delta) / z]
+        let b : B.Ranked.Params = {capacity = 3, admission = p.alpha, delta = p.delta}
+        B.Ranked.displacement[3](b, 3)
 
 define triples_weights(p : Design) : triples.Weights !{} =
     let draw = 1.0 / (p.cues - 1.0)
@@ -352,7 +345,8 @@ define history(e : Uniform, kind : Int, lag : Int) : Real !{} =
             let o <- pairs.tape1_symbols(heard)
             pairs.weight(i, o, w, lim)
         AllDifferent =>
-            let w : slots.Weights = {enter = p.alpha, skip = 1.0 - p.alpha, evict = p.alpha / 2.0}
+            let law <- uniform_law(p, 2)
+            let w : slots.Weights = {enter = p.alpha, skip = 1.0 - p.alpha, evict = p.alpha * law[0]}
             let i <- slots.tape0_symbols(said)
             let o <- slots.tape1_symbols(heard)
             slots.weight(i, o, w, lim)
@@ -420,8 +414,20 @@ define same_term(p : Design, i : pairs.Tape0, w : pairs.Weights, lim : S.Limits,
 property "the explicit buffer gives the published mixture over residence times" [numbers=float64] forall (e : Uniform, lag : Int in [1, 2, 3, 4, 5, 6, 7, 8]) =
     expect Buffer.accuracy(e, lag) == Mixture.accuracy(e, lag) within 1e-12
 
-test "lag-one accuracy of Experiment 1" [numbers=float64] =
+# The values of these tests are our own: atkinson_shiffrin.py in
+# human-memory-notes/derivations enumerates every buffer explicitly in
+# 40-digit arithmetic. The chapter draws its predicted lag curves without
+# printing them.
+test "the lag curves of Experiments 1, 2 and 4 against an independent enumeration" [numbers=float64] =
     expect Mixture.accuracy(Repaired, 1) == 0.54931587487718708 within 1e-12
+    expect Mixture.accuracy(Repaired, 2) == 0.51387003692107396 within 1e-12
+    expect Mixture.accuracy(Repaired, 4) == 0.475284102859406 within 1e-12
+    expect Mixture.accuracy(AllDifferent, 1) == 0.19366267123252951 within 1e-12
+    expect Mixture.accuracy(AllDifferent, 2) == 0.18872821840573059 within 1e-12
+    expect Mixture.accuracy(AllDifferent, 4) == 0.18275048079021562 within 1e-12
+    expect Mixture.accuracy(Covert, 1) == 0.76467387537327359 within 1e-12
+    expect Mixture.accuracy(Covert, 2) == 0.75007775299011502 within 1e-12
+    expect Mixture.accuracy(Covert, 4) == 0.73217306727273601 within 1e-12
 
 test "the all-same schedule of Experiment 1 against an independent enumeration" [numbers=float64] =
     expect all_same(1) == 0.54931587487718708 within 1e-12
@@ -735,7 +741,7 @@ define localization(location : Int) : Real !{} =
     let first = [0.3, -1.1, 2.0]
     let second = [0.9, -1.0, 2.2]
     let ratio = for l : Fin 3. i0e(kappa[l]) * i0e(kappa[l]) * exp(2.0 * kappa[l] - kappa[l] * sqrt(2.0 + 2.0 * cos(first[l] - second[l]))) / i0e(kappa[l] * sqrt(2.0 + 2.0 * cos(first[l] - second[l])))
-    let posterior <- I.choice_probabilities[3](ratio)
+    let posterior <- C.Ratio.probabilities[3](ratio, 1.0)
     return posterior[location]
 
 test "the posterior over the changed location against a numerical integral" [numbers=float64] =

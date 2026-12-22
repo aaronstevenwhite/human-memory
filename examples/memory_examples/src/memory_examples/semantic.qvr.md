@@ -12,11 +12,7 @@ A restarted step draws from the cue's column, so that the walk moves to a neighb
 The state of the observation consists of the step index, the eligible labels already emitted, and the index of the last first hit. Ineligible nodes and revisits advance the step index without emitting anything, and a first hit emits the label and the number of steps elapsed. With the same fixed horizon, every path over nodes has the same product of column probabilities in the two executions, and since the map from paths to observations is deterministic, the law of the full record is the same. The cluster-only walk substitutes the column of Eq. 6, with valid denominators within and between clusters.
 
 ```qvr
-import memory_mechanisms.association as A
-import memory_mechanisms.chance as Ch
-
-object Trial : FinSet 1
-object Restart : FinSet 2
+import std.strings as S
 
 # Six nodes. In the network, node 0 is the cue, nodes 1 to 4 are eligible
 # responses and node 5 is an ineligible associate; entry [i, j] counts how
@@ -66,97 +62,101 @@ module Clusters : Network
 
 # Eq. 4: with probability rho the step restarts and draws from the column of
 # the cue, and otherwise it draws from the column of the current node.
-program step(columns : Real[Fin 6, Fin 6], cue : Int, rho : Real, from : Int, to : Int) : Trial -> Trial
-    let restarts = [1.0 - rho, rho]
-    marginalize restart : Restart <- Categorical(probs=restarts)
-        let source = select(restart == 1, cue, from)
-        let law = for i : Fin 6. columns[i, source]
-        observe to <- Categorical(probs=law)
-    return to
-
-define weighed(columns : Real[Fin 6, Fin 6], cue : Int, rho : Real, from : Int, to : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        step(columns, cue, rho, from, to)
-
-define transition(columns : Real[Fin 6, Fin 6], cue : Int, rho : Real, from : Int, to : Int) : Real !{} =
-    let run <- weighed(columns, cue, rho, from, to)
-    return exp(run[1])
-
 define kernel(module N : Network, rho : Real) : Real[Fin 6, Fin 6] !{} =
-    let columns <- N.columns()
-    traverse(for to : Fin 6. to, to -> traverse(for from : Fin 6. from, from -> transition(columns, 0, rho, from, to)))
+    let m <- N.columns()
+    return for to : Fin 6, from : Fin 6. (1.0 - rho) * m[to, from] + rho * m[to, 0]
 
-# Every record of five steps: record r names at step t the node d - 1, where
-# d is the digit of r in base 7 at place t, and names no node when d = 0.
-define places() : Real[Fin 5] !{} =
-    return [1.0, 7.0, 49.0, 343.0, 2401.0]
+# The walk as a weighted relation that reads one tick per step and writes
+# what the step emits. Its state is the current node and, for each node,
+# whether a first hit has already named it. A step to an eligible node not
+# yet named writes the node; a step to an ineligible or already named node
+# writes none. Output symbol k names node k.
+object Tick : {tick}
+object Heard : {n0, n1, n2, n3, n4, n5, none}
 
-define named() : Real[Fin 16807, Fin 5, Fin 6] !{} =
-    let place <- places()
-    let digit = for r : Fin 16807, t : Fin 5. floor(real(r) / place[t]) - 7.0 * floor(real(r) / (7.0 * place[t]))
-    return for r : Fin 16807, t : Fin 5, u : Fin 6. select(digit[r, t] == real(u) + 1.0, 1.0, 0.0)
+relation walk [algebra=markov]
+    input Tick
+    output Heard
+    state at[v : 0..6, b0 : 0..2, b1 : 0..2, b2 : 0..2, b3 : 0..2, b4 : 0..2, b5 : 0..2]
+    initial at[0, 0, 0, 0, 0, 0, 0] [weight=1.0]
+    for v in 0..6, b0 in 0..2, b1 in 0..2, b2 in 0..2, b3 in 0..2, b4 in 0..2, b5 in 0..2
+        final at[v, b0, b1, b2, b3, b4, b5] [weight=1.0]
+    for u in 0..6, v in 0..6, b1 in 0..2, b2 in 0..2, b3 in 0..2, b4 in 0..2, b5 in 0..2 when u == 0
+        arc at[v, 0, b1, b2, b3, b4, b5] -> at[u, 1, b1, b2, b3, b4, b5] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, 0, b1, b2, b3, b4, b5] -> at[u, 0, b1, b2, b3, b4, b5] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, 1, b1, b2, b3, b4, b5] -> at[u, 1, b1, b2, b3, b4, b5] [labels=(tick, none), weight=move[u, v]]
+    for u in 0..6, v in 0..6, b0 in 0..2, b2 in 0..2, b3 in 0..2, b4 in 0..2, b5 in 0..2 when u == 1
+        arc at[v, b0, 0, b2, b3, b4, b5] -> at[u, b0, 1, b2, b3, b4, b5] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, b0, 0, b2, b3, b4, b5] -> at[u, b0, 0, b2, b3, b4, b5] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, b0, 1, b2, b3, b4, b5] -> at[u, b0, 1, b2, b3, b4, b5] [labels=(tick, none), weight=move[u, v]]
+    for u in 0..6, v in 0..6, b0 in 0..2, b1 in 0..2, b3 in 0..2, b4 in 0..2, b5 in 0..2 when u == 2
+        arc at[v, b0, b1, 0, b3, b4, b5] -> at[u, b0, b1, 1, b3, b4, b5] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, b0, b1, 0, b3, b4, b5] -> at[u, b0, b1, 0, b3, b4, b5] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, b0, b1, 1, b3, b4, b5] -> at[u, b0, b1, 1, b3, b4, b5] [labels=(tick, none), weight=move[u, v]]
+    for u in 0..6, v in 0..6, b0 in 0..2, b1 in 0..2, b2 in 0..2, b4 in 0..2, b5 in 0..2 when u == 3
+        arc at[v, b0, b1, b2, 0, b4, b5] -> at[u, b0, b1, b2, 1, b4, b5] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, b0, b1, b2, 0, b4, b5] -> at[u, b0, b1, b2, 0, b4, b5] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, b0, b1, b2, 1, b4, b5] -> at[u, b0, b1, b2, 1, b4, b5] [labels=(tick, none), weight=move[u, v]]
+    for u in 0..6, v in 0..6, b0 in 0..2, b1 in 0..2, b2 in 0..2, b3 in 0..2, b5 in 0..2 when u == 4
+        arc at[v, b0, b1, b2, b3, 0, b5] -> at[u, b0, b1, b2, b3, 1, b5] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, b0, b1, b2, b3, 0, b5] -> at[u, b0, b1, b2, b3, 0, b5] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, b0, b1, b2, b3, 1, b5] -> at[u, b0, b1, b2, b3, 1, b5] [labels=(tick, none), weight=move[u, v]]
+    for u in 0..6, v in 0..6, b0 in 0..2, b1 in 0..2, b2 in 0..2, b3 in 0..2, b4 in 0..2 when u == 5
+        arc at[v, b0, b1, b2, b3, b4, 0] -> at[u, b0, b1, b2, b3, b4, 1] [labels=(tick, u), weight=hit[u, v]]
+        arc at[v, b0, b1, b2, b3, b4, 0] -> at[u, b0, b1, b2, b3, b4, 0] [labels=(tick, none), weight=miss[u, v]]
+        arc at[v, b0, b1, b2, b3, b4, 1] -> at[u, b0, b1, b2, b3, b4, 1] [labels=(tick, none), weight=move[u, v]]
 
-# The nodes a step may visit given the record: the named node when it is
-# eligible and not yet visited, and otherwise an ineligible or an already
-# visited node.
-define allowed(eligible : Real[Fin 6]) : Real[Fin 16807, Fin 5, Fin 6] !{} =
-    let hits <- named()
-    let before = for r : Fin 16807, t : Fin 5, u : Fin 6. sum over s : Fin 5. select(s < t, hits[r, s, u], 0.0)
-    let some = sum(hits, axis=2)
-    let seen = select(before > 0.0, 1.0, 0.0)
-    return for r : Fin 16807, t : Fin 5, u : Fin 6. select(some[r, t] > 0.0, hits[r, t, u] * eligible[u] * (1.0 - seen[r, t, u]), 1.0 - eligible[u] + eligible[u] * seen[r, t, u])
-
-# The law of every record, by a forward pass over the five steps from the
-# start at node 0.
-define records(module N : Network, rho : Real) : Real[Fin 16807] !{} =
+define walk_weights(module N : Network, rho : Real) : walk.Weights !{} =
     let k <- kernel(N, rho)
     let eligible <- N.eligible()
-    let mask <- allowed(eligible)
-    let start = for r : Fin 16807, u : Fin 6. select(u == 0, 1.0, 0.0)
-    let last <- fold(for t : Fin 5. t, start, alpha -> t -> advance(k, mask, alpha, t))
-    return sum(last, axis=1)
+    let hits = for u : Fin 6, v : Fin 6. k[u, v] * eligible[u]
+    let misses = for u : Fin 6, v : Fin 6. k[u, v] * (1.0 - eligible[u])
+    return {hit = hits, miss = misses, move = k}
 
-define advance(k : Real[Fin 6, Fin 6], mask : Real[Fin 16807, Fin 5, Fin 6], alpha : Real[Fin 16807, Fin 6], t : Int) : Real[Fin 16807, Fin 6] !{} =
-    return for r : Fin 16807, u : Fin 6. mask[r, t, u] * sum over v : Fin 6. k[u, v] * alpha[r, v]
+# The mass of a record of five steps, written as the symbols the steps emit.
+define record_mass(module N : Network, rho : Real, heard : String) : Real !{} =
+    let lim <- S.limits()
+    let w <- walk_weights(N, rho)
+    walk.weight(walk.tape0("tickticktickticktick"), walk.tape1_split(heard), w, lim)
 
-# The total mass, the support size, the sum of squared masses and the first
-# two moments of the record's code under a law, then the masses of six
-# records.
-define summary(law : Real[Fin 16807], picked : Int[Fin 6]) : Real[Fin 11] !{} =
-    let code = for r : Fin 16807. real(r)
-    let masses = for k : Fin 6. law[picked[k]]
-    return [sum(law), sum(select(law > 0.0, 1.0, 0.0)), sum(law * law), sum(law * code), sum(law * code * code), masses[0], masses[1], masses[2], masses[3], masses[4], masses[5]]
+define total_mass(module N : Network, rho : Real) : Real !{} =
+    let lim <- S.limits()
+    let w <- walk_weights(N, rho)
+    walk.weight(walk.tape0("tickticktickticktick"), walk.any1, w, lim)
 
-# The records asked about and the values that enumeration of every path in
-# exact rationals gives in human-memory-notes/derivations/abbott.py, one row
-# for each of the uniform and weighted walks at rho = 0 and .2 and the
-# cluster-only walk.
-define asked() : Int[Fin 5, Fin 6] !{} =
-    let t : Int[Fin 5, Fin 6] = [[13400, 1031, 7928, 161, 17, 0], [13400, 1031, 7928, 161, 17, 0], [13400, 1031, 7928, 161, 17, 0], [13400, 1031, 7928, 161, 17, 0], [10642, 4735, 1746, 7648, 16340, 13485]]
-    return t
+define network_masses(module N : Network, rho : Real) : Real[Fin 6] !{} =
+    let m0 <- record_mass(N, rho, "n1 n2 none n3 n4")
+    let m1 <- record_mass(N, rho, "n1 none none n2 none")
+    let m2 <- record_mass(N, rho, "n3 n4 none n1 n2")
+    let m3 <- record_mass(N, rho, "none n1 n2 none none")
+    let m4 <- record_mass(N, rho, "n2 n1 none none none")
+    let m5 <- record_mass(N, rho, "none none none none none")
+    return [m0, m1, m2, m3, m4, m5]
 
-define enumerated() : Real[Fin 5, Fin 11] !{} =
-    let t : Real[Fin 5, Fin 11] = [[1.0, 97.0, 0.027064593930993752, 1876.8983410493827, 13433799.593557099, 0.0023148148148148147, 0.03009259259259259, 0.009259259259259259, 0.02546296296296296, 0.07175925925925926, 0.001736111111111111], [1.0, 230.0, 0.02055918886366363, 2104.244733584105, 15679924.027035514, 0.002128703703703704, 0.025944675925925927, 0.006016666666666667, 0.021288136574074076, 0.06097922453703704, 0.001690451388888889], [1.0, 97.0, 0.09774836042083027, 1152.1291111111111, 7766268.82488254, 0.003498542274052478, 0.05347771761765931, 0.008707482993197279, 0.0317201166180758, 0.16373177842565598, 0.00011661807580174928], [1.0, 230.0, 0.07401265302115055, 1462.8550907936508, 10728771.134655228, 0.004059108704706373, 0.047634552269887546, 0.006552149937526031, 0.0275835697030999, 0.1436587250550366, 0.0001131147736062355], [1.0, 1825.0, 0.0596334938891232, 4484.367095947266, 48953034.4365387, 0.006591796875, 0.0001220703125, 0.00048828125, 0.0, 0.000732421875, 9.1552734375e-05]]
-    return t
+define cluster_masses() : Real[Fin 6] !{} =
+    let m0 <- record_mass(Clusters, 0.0, "n1 n0 none n2 n3")
+    let m1 <- record_mass(Clusters, 0.0, "n2 n3 n4 n5 n0")
+    let m2 <- record_mass(Clusters, 0.0, "n2 n3 none n4 none")
+    let m3 <- record_mass(Clusters, 0.0, "n3 none n1 n0 n2")
+    let m4 <- record_mass(Clusters, 0.0, "n1 n2 n3 n4 n5")
+    let m5 <- record_mass(Clusters, 0.0, "n2 n0 n1 n3 n4")
+    return [m0, m1, m2, m3, m4, m5]
 
-# The largest relative distance between the summary of a walk's law and the
-# enumerated values.
-define deviation(module N : Network, rho : Real, row : Int) : Real !{} =
-    let law <- records(N, rho)
-    let picked <- asked()
-    let expected <- enumerated()
-    let s <- summary(law, picked[row])
-    let scale = select(abs(expected[row]) > 1.0, abs(expected[row]), 1.0)
-    return max(abs(s - expected[row]) / scale)
+property "each walk's records have total mass one" [numbers=float64] forall (rho : Real in [0.0, 0.2]) =
+    expect total_mass(Uniform, rho) == 1.0 within 1e-12
+    expect total_mass(Weighted, rho) == 1.0 within 1e-12
+    expect total_mass(Clusters, rho) == 1.0 within 1e-12
 
-test "the record laws of the four network walks against path enumeration" [numbers=float64] =
-    expect deviation(Uniform, 0.0, 0) == 0.0 within 1e-12
-    expect deviation(Uniform, 0.2, 1) == 0.0 within 1e-12
-    expect deviation(Weighted, 0.0, 2) == 0.0 within 1e-12
-    expect deviation(Weighted, 0.2, 3) == 0.0 within 1e-12
+# The values that enumeration of every path in exact rationals gives in
+# human-memory-notes/derivations/abbott.py, our own.
+test "record masses of the four network walks against path enumeration" [numbers=float64] =
+    expect network_masses(Uniform, 0.0) == [0.0023148148148148147, 0.03009259259259259, 0.009259259259259259, 0.02546296296296296, 0.07175925925925926, 0.001736111111111111] within 1e-12
+    expect network_masses(Uniform, 0.2) == [0.002128703703703704, 0.025944675925925927, 0.006016666666666667, 0.021288136574074076, 0.06097922453703704, 0.001690451388888889] within 1e-12
+    expect network_masses(Weighted, 0.0) == [0.003498542274052478, 0.05347771761765931, 0.008707482993197279, 0.0317201166180758, 0.16373177842565598, 0.00011661807580174928] within 1e-12
+    expect network_masses(Weighted, 0.2) == [0.004059108704706373, 0.047634552269887546, 0.006552149937526031, 0.0275835697030999, 0.1436587250550366, 0.0001131147736062355] within 1e-12
 
-test "the record law of the cluster-only walk against path enumeration" [numbers=float64] =
-    expect deviation(Clusters, 0.0, 4) == 0.0 within 1e-12
+test "record masses of the cluster-only walk against path enumeration" [numbers=float64] =
+    expect cluster_masses() == [0.006591796875, 0.0001220703125, 0.00048828125, 0.0, 0.000732421875, 9.1552734375e-05] within 1e-12
 ```
 
 The restriction on elapsed time is substantive. The paper's simulation compares the latent steps of the walk with the patterns of human inter-response times only after normalization ([Abbott et al., 2015, Eqs. 2–4 and 6](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#abbott-et-al-2015)).

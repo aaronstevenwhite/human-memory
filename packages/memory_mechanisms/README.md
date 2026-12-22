@@ -79,13 +79,13 @@ At the workspace root, run `qvr ci source --member memory_mechanisms`. This stag
 
 A passing run establishes that every module type-checks and that each test's stated value holds, exactly for the rational comparisons and to within $10^{-14}$ or $10^{-15}$ for the floating-point ones.
 
-Three kinds of support should be kept apart. The type checker establishes that the dimensions of vectors and matrices agree at every call and that each exported operation has no effects. Each test checks one operation, or one composition of operations, at the parameters and inputs that it states. The reductions are arguments on paper: the package contains no `property` over generated inputs and no proof, and so a passing test supports a reduction only at the tested case.
+Three kinds of support should be kept apart. The type checker establishes that the dimensions of vectors and matrices agree at every call and that each exported operation has no effects. Each test checks one operation, or one composition of operations, at the parameters and inputs that it states. A property checks its law only at the inputs that it lists, and the package contains no proof, and so a passing check supports a reduction only at the tested cases.
 
 Each expected value is small enough to check by hand from the published equation. Comparisons of rational values are exact, and those that involve outer products, matrix products, logarithms or square roots allow an error of $10^{-14}$, or $10^{-15}$ for the logistic threshold.
 
 None of the tests fits a model to the responses of participants, and none reproduces a published fit or its predictions across experiments. `checks/test_reference_values.py` recomputes the expected values of the Gumbel, proportional, `unit`, `drift` and Hopfield tests from closed forms in 50-digit decimal arithmetic. The [coverage table](src/memory_mechanisms/coverage.qvr.md) marks which reductions have a test in QVR and which are derived only on paper.
 
-The [model audit](src/memory_mechanisms/coverage.qvr.md#primary-model-audit) also gives numerical values for derivations that the package does not test, so that they can be compared with an independent implementation: for the rehearsal buffer of Atkinson and Shiffrin, the COIN model, Prospective Memory Decision Control, REM and SIMPLE.
+The [model audit](src/memory_mechanisms/coverage.qvr.md#primary-model-audit) also gives numerical values for derivations that the example client tests, so that they can be compared with an independent implementation: for the rehearsal buffer of Atkinson and Shiffrin, the COIN model, Prospective Memory Decision Control, REM and SIMPLE.
 
 ## Versions
 

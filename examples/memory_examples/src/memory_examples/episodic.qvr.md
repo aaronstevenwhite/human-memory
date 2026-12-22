@@ -24,7 +24,7 @@ This pair of choices preserves the probabilities of the first output and the con
 import memory_mechanisms.association as A
 import memory_mechanisms.chance as Ch
 import memory_mechanisms.context as C
-import memory_mechanisms.interference as I
+import memory_mechanisms.choice as R
 
 object Trial : FinSet 1
 
@@ -57,7 +57,7 @@ signature ItemToContext
 define gains(input : Real[Fin 14], context : Real[Fin 14]) : Real[Fin 2] !{} =
     let c = 1.0
     let joined = c * input + context
-    let size <- A.dot[14](joined, joined)
+    let size = sum(joined * joined)
     let b = 1.0 / sqrt(size)
     return [c * b, b]
 
@@ -71,16 +71,16 @@ module Projection : ItemToContext
 module Increment : ItemToContext
     export define learn(mft : Real[Fin 14, Fin 6], f : Real[Fin 6], input : Real[Fin 14], context : Real[Fin 14]) : Real[Fin 14, Fin 6] !{} =
         let ab <- gains(input, context)
-        A.bind[14, 6](mft, f, (ab[0] - 1.0) * input + ab[1] * context, 1.0)
+        A.Matrix.bind[14, 6](mft, f, (ab[0] - 1.0) * input + ab[1] * context, 1.0)
 
 # One study item: the retrieved input, drift (Eqs. 5 to 7), the
 # context-to-item association (Eq. 1) and the item-to-context rule.
 define encode(module L : ItemToContext, s : Study, i : Int) : Study !{} =
     let beta <- drift_rate()
     let f <- item(i)
-    let input <- A.read[14, 6](s.mft, f)
-    let context <- C.drift[14](s.context, input, beta)
-    let mtf <- A.bind[6, 14](s.mtf, context, f, 1.0)
+    let input <- A.Matrix.read[14, 6](s.mft, f)
+    let context <- C.Tcm.drift[14](s.context, input, beta)
+    let mtf <- A.Matrix.bind[6, 14](s.mtf, context, f, 1.0)
     let mft <- L.learn(s.mft, f, input, context)
     return {context = context, mft = mft, mtf = mtf}
 
@@ -88,7 +88,7 @@ define encode(module L : ItemToContext, s : Study, i : Int) : Study !{} =
 define distract(s : Study, k : Int, distractors : Int) : Study !{} =
     let beta <- drift_rate()
     let input = for r : Fin 14. select(r == 7 + k, 1.0, 0.0)
-    let context <- C.drift[14](s.context, input, beta)
+    let context <- C.Tcm.drift[14](s.context, input, beta)
     if k < distractors then
         return {context = context, mft = s.mft, mtf = s.mtf}
     else
@@ -102,8 +102,8 @@ define studied(module L : ItemToContext, distractors : Int) : Study !{} =
 # Eq. 14 over the eligible items: the exponential rule with scale psi / 2.
 define choice(s : Study, cue : Real[Fin 14], eligible : Real[Fin 6]) : Real[Fin 6] !{} =
     let psi <- sensitivity()
-    let activation <- A.read[6, 14](s.mtf, cue)
-    let all <- I.gumbel_probabilities[6](activation, psi / 2.0)
+    let activation <- A.Matrix.read[6, 14](s.mtf, cue)
+    let all <- R.Gumbel.probabilities[6](activation, psi / 2.0)
     return all * eligible / sum(all * eligible)
 
 define first_law(s : Study) : Real[Fin 6] !{} =
@@ -114,8 +114,8 @@ define first_law(s : Study) : Real[Fin 6] !{} =
 define second_law(s : Study, k : Int) : Real[Fin 6] !{} =
     let beta <- drift_rate()
     let f <- item(k)
-    let input <- A.read[14, 6](s.mft, f)
-    let cue <- C.drift[14](s.context, input, beta)
+    let input <- A.Matrix.read[14, 6](s.mft, f)
+    let cue <- C.Tcm.drift[14](s.context, input, beta)
     choice(s, cue, for i : Fin 6. select(i == k, 0.0, 1.0))
 
 program opening(first_law : Real[Fin 6], second_laws : Real[Fin 6, Fin 6], first : Int, second : Int) : Trial -> Trial
@@ -184,9 +184,9 @@ define encode_item(s : Encoded, i : Int) : Encoded !{} =
     let gains = [2.0, 1.5, 1.25, 1.0]
     let f = for k : Fin 4. select(k == i, 1.0, 0.0)
     let reads <- forward(s.store)
-    let input <- A.read[4, 4](reads, f)
-    let context = (1.0 - zeta) * s.context + zeta * input
-    let store <- A.bind[4, 4](s.store, f, context, gains[i])
+    let input <- A.Matrix.read[4, 4](reads, f)
+    let context <- C.Convex.drift[4](s.context, input, zeta)
+    let store <- A.Matrix.bind[4, 4](s.store, f, context, gains[i])
     return {context = context, store = store}
 
 define encoded() : Encoded !{} =
@@ -198,86 +198,109 @@ define sharpen(h : Real[Fin 4], eta : Real) : Real[Fin 4] !{} =
     let powered = exp(eta * log(h))
     return powered / sum(powered)
 
-# A search's state: four coordinates, then the reported item (-1 for an
-# omission, -2 while searching), the number of updates and the largest
-# sharpened feature when it stopped.
-signature Search
-    define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Real[Fin 7] !{}
+# A search's state: the coordinates it iterates, whether it is still
+# searching, has reported an item or has omitted a report at the deadline,
+# and the number of updates and the largest sharpened feature when it
+# stopped.
+record Probe {at : Real[Fin 4], result : <searching, omitted, reported : Int>, updates : Real, strength : Real}
 
-define settle(state : Real[Fin 7], features : Real[Fin 4], k : Int) : Real[Fin 7] !{} =
+signature Search
+    define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Probe !{}
+
+define searching(at : Real[Fin 4]) : Probe !{} =
+    let result : <searching, omitted, reported : Int> = <searching>
+    return {at = at, result = result, updates = 0.0, strength = 0.0}
+
+# One update of a search that has not stopped: it reports the item whose
+# sharpened feature reaches .8, omits at the deadline, and otherwise moves.
+define advance(state : Probe, features : Real[Fin 4], moved : Real[Fin 4], k : Int) : Probe !{} =
     let top = max(features)
-    let best = argmax(features)
-    let reached = top >= 0.8
-    let report = select(reached, real(best), select(k == 40, -1.0, -2.0))
-    return [state[0], state[1], state[2], state[3], report, real(k), top]
+    case state.result
+        searching =>
+            if top >= 0.8 then
+                let best = argmax(features)
+                let result : <searching, omitted, reported : Int> = <reported = best>
+                return {at = state.at, result = result, updates = real(k), strength = top}
+            else
+                if k == 40 then
+                    let result : <searching, omitted, reported : Int> = <omitted>
+                    return {at = state.at, result = result, updates = real(k), strength = top}
+                else
+                    searching(moved)
+        omitted =>
+            return state
+        reported(i) =>
+            return state
 
 # Context space: c' = (1 - zeta) c + zeta C F(B c).
 module ContextSpace : Search
-    export define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Real[Fin 7] !{} =
-        let first = [start[0], start[1], start[2], start[3], -2.0, 0.0, 0.0]
+    export define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Probe !{} =
+        let first <- searching(start)
         fold(for k : Fin 41. k, first, state -> k -> context_step(m, eta, state, k))
 
-define context_step(m : Real[Fin 4, Fin 4], eta : Real, state : Real[Fin 7], k : Int) : Real[Fin 7] !{} =
+define context_step(m : Real[Fin 4, Fin 4], eta : Real, state : Probe, k : Int) : Probe !{} =
     let zeta <- rate()
     let reads <- forward(m)
     let back <- backward(m)
-    let c = [state[0], state[1], state[2], state[3]]
+    let c = state.at
     let features <- sharpen(matmul(back, c), eta)
-    let checked <- settle(state, features, k)
-    let moved = (1.0 - zeta) * c + zeta * matmul(reads, features)
-    if state[4] > -2.0 then
-        return state
-    else
-        if checked[4] > -2.0 then
-            return checked
-        else
-            return [moved[0], moved[1], moved[2], moved[3], -2.0, 0.0, 0.0]
+    advance(state, features, (1.0 - zeta) * c + zeta * matmul(reads, features), k)
 
 # Feature space: h' = (1 - zeta) h + zeta B C F(h), from h = B c.
 module FeatureSpace : Search
-    export define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Real[Fin 7] !{} =
+    export define search(m : Real[Fin 4, Fin 4], start : Real[Fin 4], eta : Real) : Probe !{} =
         let back <- backward(m)
-        let h = matmul(back, start)
-        let first = [h[0], h[1], h[2], h[3], -2.0, 0.0, 0.0]
+        let first <- searching(matmul(back, start))
         fold(for k : Fin 41. k, first, state -> k -> feature_step(m, eta, state, k))
 
-define feature_step(m : Real[Fin 4, Fin 4], eta : Real, state : Real[Fin 7], k : Int) : Real[Fin 7] !{} =
+define feature_step(m : Real[Fin 4, Fin 4], eta : Real, state : Probe, k : Int) : Probe !{} =
     let zeta <- rate()
     let reads <- forward(m)
     let back <- backward(m)
-    let h = [state[0], state[1], state[2], state[3]]
+    let h = state.at
     let features <- sharpen(h, eta)
-    let checked <- settle(state, features, k)
-    let moved = (1.0 - zeta) * h + zeta * matmul(back, matmul(reads, features))
-    if state[4] > -2.0 then
-        return state
-    else
-        if checked[4] > -2.0 then
-            return checked
-        else
-            return [moved[0], moved[1], moved[2], moved[3], -2.0, 0.0, 0.0]
+    advance(state, features, (1.0 - zeta) * h + zeta * matmul(back, matmul(reads, features)), k)
 
-define outcome(module S : Search, start : Int, eta : Real) : Real[Fin 3] !{} =
+define probed(module S : Search, start : Int, eta : Real) : Probe !{} =
     let e <- encoded()
     let c = select(start == 0, e.context, [0.1, 0.2, 0.5, 0.2])
-    let state <- S.search(e.store, c, eta)
-    return [state[4], state[5], state[6]]
+    S.search(e.store, c, eta)
 
-define reported(module S : Search, start : Int, eta : Real, part : Int) : Real !{} =
-    let o <- outcome(S, start, eta)
-    return o[part]
+# The outcome of a search: one for each item it reports, zero for every
+# other item and for an omission, then the updates and the stopping
+# strength.
+define outcome(module S : Search, start : Int, eta : Real) : Real[Fin 6] !{} =
+    let state <- probed(S, start, eta)
+    let items <- reported_items(state)
+    return [items[0], items[1], items[2], items[3], state.updates, state.strength]
 
-property "the feature-space recurrence keeps the item, the latency and the stopping strength" [numbers=float64] forall (start : Int in [0, 1], eta : Real in [4.0, 5.0], part : Int in [0, 1, 2]) =
-    expect reported(FeatureSpace, start, eta, part) == reported(ContextSpace, start, eta, part) within 1e-12
+define reported_items(state : Probe) : Real[Fin 4] !{} =
+    case state.result
+        reported(i) =>
+            return for k : Fin 4. select(k == i, 1.0, 0.0)
+        searching =>
+            return for k : Fin 4. 0.0
+        omitted =>
+            return for k : Fin 4. 0.0
+
+define omitted(module S : Search, start : Int, eta : Real) : Bool !{} =
+    let state <- probed(S, start, eta)
+    case state.result
+        omitted =>
+            return true
+        searching =>
+            return false
+        reported(i) =>
+            return false
+
+property "the feature-space recurrence keeps the item, the latency and the stopping strength" [numbers=float64] forall (start : Int in [0, 1], eta : Real in [4.0, 5.0]) =
+    expect outcome(FeatureSpace, start, eta) == outcome(ContextSpace, start, eta) within 1e-12
 
 test "searches against an independent iteration of the context" [numbers=float64] =
-    expect reported(FeatureSpace, 0, 5.0, 0) == 0.0 within 1e-12
-    expect reported(FeatureSpace, 0, 5.0, 1) == 9.0 within 1e-12
-    expect reported(FeatureSpace, 0, 5.0, 2) == 0.80161905924444298586 within 1e-12
-    expect reported(FeatureSpace, 1, 5.0, 1) == 16.0 within 1e-12
-    expect reported(FeatureSpace, 1, 5.0, 2) == 0.80410973650734495882 within 1e-12
-    expect reported(FeatureSpace, 0, 4.0, 0) == -1.0 within 1e-12
-    expect reported(FeatureSpace, 0, 4.0, 2) == 0.75335875863822926831 within 1e-12
+    expect outcome(FeatureSpace, 0, 5.0) == [1.0, 0.0, 0.0, 0.0, 9.0, 0.80161905924444298586] within 1e-12
+    expect outcome(FeatureSpace, 1, 5.0) == [1.0, 0.0, 0.0, 0.0, 16.0, 0.80410973650734495882] within 1e-12
+    expect omitted(FeatureSpace, 0, 4.0)
+    expect outcome(FeatureSpace, 0, 4.0) == [0.0, 0.0, 0.0, 0.0, 40.0, 0.75335875863822926831] within 1e-12
 ```
 
 An adaptive recall experiment must retain $c$ at the boundaries between searches if it suppresses a column and recomputes $B$, since two contexts with the same old $Bc$ need not agree under the recomputed read map ([Paron et al., 2025, Eqs. 8–11 and Table 1](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#paron-et-al-2025)).

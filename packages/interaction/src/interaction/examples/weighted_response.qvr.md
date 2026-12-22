@@ -1,22 +1,28 @@
 ---
 title: Reading a weighted response
-description: A step has two possible actions. The mass of the selected action is its branch weight.
+description: A step has two possible actions. The probability of the selected action is the weight of a program that observes it.
 ---
 
-This example computes the probability that a law of weighted branches assigns to one action. A step has two possible actions, recalling an item with weight $3/4$ and omitting it with weight $1/4$, and both leave the state unchanged. Since these weights already sum to one, `mass` applied to the condition that selects the recall action returns its branch weight, $3/4$, which the test checks exactly.
+This example computes the probability that a step assigns to one action. A step has two possible actions, recalling an item with weight $3/4$ and omitting it with weight $1/4$. The program draws the action from these weights, and its weight when it observes the recall action is the probability of that action, $3/4$, which the test checks.
 
 ```qvr
 import interaction as I
-import std.data as D
 
-define selected(state : Int, action : String) : Bool !{} =
-    return action == "recall"
+object Trial : FinSet 1
+
+# Action 0 is recall and action 1 is omit.
+program respond(action : Int) : Trial -> Trial
+    observe action <- Categorical(probs=[0.75, 0.25])
+    return action
+
+define weighed(action : Int) : Int * Real !{} =
+    handle score with I.weigh[Int](0.0) in
+        respond(action)
 
 define probability() : Real !{} =
-    let yes : I.Branch[Int, String] = {weight = 0.75, state = 0, action = "recall"}
-    let no : I.Branch[Int, String] = {weight = 0.25, state = 0, action = "omit"}
-    I.mass[Int, String](selected, D.Cons(yes, D.Cons(no, D.Nil)))
+    let run <- weighed(0)
+    return exp(run[1])
 
-test "the selected action has three quarters of the mass" =
-    expect probability() == 3/4 exactly
+test "the selected action has three quarters of the mass" [numbers=float64] =
+    expect probability() == 0.75 within 1e-15
 ```

@@ -33,7 +33,7 @@ The following table lists the members in the order of the workspace manifest, wi
 
 ## Examples
 
-- [Memory examples](examples/memory_examples/src/memory_examples.qvr.md) places memory models in experimental tasks and computes the probability of every record, for recognition, motor adaptation, prospective memory and cued recall. It uses `memory_mechanisms` and `interaction`, and its source is `examples/memory_examples`. Run `qvr ci source --member memory_examples` at the workspace root to check it.
+- [Memory examples](examples/memory_examples/src/memory_examples.qvr.md) places memory models in experimental tasks and computes the probability of every record, for recognition, recall, short-term and episodic memory, semantic search, forgetting, consolidation, motor adaptation, prospective memory and cued recall. It uses `memory_mechanisms` and `interaction`, and its source is `examples/memory_examples`. Run `qvr ci source --member memory_examples` at the workspace root to check it.
 
 The client combines more than one package of the workspace. Each package also includes examples that need only the package and its dependencies.
 

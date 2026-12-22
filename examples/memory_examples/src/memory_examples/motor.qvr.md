@@ -13,9 +13,9 @@ Composition of branches and weighted pooling give the exact motor command and th
 
 ```qvr
 import std.data as D
+import std.statespace as SS
 import memory_mechanisms.association as A
 import memory_mechanisms.chance as Ch
-import memory_mechanisms.motor as Mo
 
 object Trial : FinSet 1
 object History : FinSet 8
@@ -35,119 +35,120 @@ define history_prior() : Real[Fin 8] !{} =
     let first = [0.6, 0.4]
     return for k : Fin 8. first[h[k, 0]] * pi[h[k, 0], h[k, 1]] * pi[h[k, 1], h[k, 2]]
 
-# One trial of one history: predict both states, read the active context's
-# feedback law, and update only the active coordinate when there is
-# feedback. The state holds both means, both variances, and the active
-# predicted mean and feedback variance.
-define kalman_step(c : Int, y : Real, observed : Bool, s : Real[Fin 6]) : Real[Fin 6] !{} =
-    let a = [0.95, 0.9]
-    let r = 0.0025
-    let m <- Mo.update[2]([s[0], s[1]], a, [0.01, -0.01], 1.0)
-    let v = a * a * [s[2], s[3]] + 0.0004
-    let k = select(observed, v[c] / (v[c] + r), 0.0)
-    let after = for j : Fin 2. select(j == c, m[j] + k * (y - m[j]), m[j])
-    let spread = for j : Fin 2. select(j == c, (1.0 - k) * v[j], v[j])
-    return [after[0], after[1], spread[0], spread[1], m[c], v[c] + r]
+# The filter of one history is a linear-Gaussian state-space model whose
+# loading picks the active context: one step is the builtin Kalman
+# prediction and update that std.statespace is built from, and a channel
+# trial is an observation of weight zero. The state is the Gaussian message
+# over both memories, the log evidence so far, and the predicted mean of the
+# active memory, which is the commanded compensation.
+record Belief {command : Real, covariance : Real[Fin 2, Fin 2], evidence : Real, mean : Real[Fin 2]}
 
-define trajectory(k : Int) : Real[Fin 3, Fin 6] !{} =
-    let h <- histories()
-    let ys = [0.25, 0.3, 0.0]
-    let observed = [true, true, false]
-    let first = [0.2, -0.1, 0.01, 0.02, 0.0, 0.0]
-    scan(for t : Fin 3. t, first, s -> t -> kalman_step(h[k, t], ys[t], observed[t], s))
+define dynamics() : Real[Fin 2, Fin 2] !{} =
+    let f : Real[Fin 2, Fin 2] = [[0.95, 0.0], [0.0, 0.9]]
+    return f
 
-# The filter as a program: draw a history, observe the three cues, and
-# observe each feedback from the active context's predictive law.
-program filtered(prior : Real[Fin 8], contexts : Int[Fin 8, Fin 3], cues : Real[Fin 2, Fin 2], means : Real[Fin 8, Fin 2], scales : Real[Fin 8, Fin 2], first_cue : Int, second_cue : Int, third_cue : Int, first : Real, second : Real) : Trial -> Trial
-    marginalize k : History <- Categorical(probs=prior)
+# The context of a trial is held as a real number, since the parameters of a
+# declared distribution are real tensors.
+define loading(c : Real) : Real[Fin 1, Fin 2] !{} =
+    return for i : Fin 1, j : Fin 2. select(real(j) == c, 1.0, 0.0)
+
+define coin_step(c : Real, y : Real, w : Real, s : Belief) : Belief !{} =
+    let f <- dynamics()
+    let h <- loading(c)
+    let predicted = kalman_predict(s.mean, s.covariance, f, [0.01, -0.01], [[0.0004, 0.0], [0.0, 0.0004]])
+    let updated = kalman_update(predicted.mean, predicted.covariance, [y], h, [0.0], [[0.0025]], w)
+    return {command = sum(h[0] * predicted.mean), covariance = updated.covariance, evidence = s.evidence + updated.log_evidence, mean = updated.mean}
+
+define start() : Belief !{} =
+    return {command = 0.0, covariance = [[0.01, 0.0], [0.0, 0.02]], evidence = 0.0, mean = [0.2, -0.1]}
+
+define filtered_history[m : Nat](contexts : Real[Fin m], ys : Real[Fin m], weights : Real[Fin m]) : Belief !{} =
+    let first <- start()
+    fold(for t : Fin m. t, first, s -> t -> coin_step(contexts[t], ys[t], weights[t], s))
+
+# The law of the feedback on the two feedback trials given the contexts that
+# produced them.
+distribution Feedback(contexts : Real[Fin 2]) : Real[Fin 2]
+    define log_density(ys : Real[Fin 2]) : Real !{} =
+        let last <- filtered_history[2](contexts, ys, [1.0, 1.0])
+        return last.evidence
+
+# The filter as a program: the history is drawn from its law given the
+# cues, and the feedback is observed from the law of its contexts.
+program filtered(cued : Real[Fin 8], contexts : Real[Fin 8, Fin 2], fed : Real[Fin 2]) : Trial -> Trial
+    marginalize k : History <- Categorical(probs=cued)
         let c = contexts[k]
-        let l0 = cues[c[0]]
-        let l1 = cues[c[1]]
-        let l2 = cues[c[2]]
-        observe first_cue <- Categorical(probs=l0)
-        observe second_cue <- Categorical(probs=l1)
-        observe third_cue <- Categorical(probs=l2)
-        let m = means[k]
-        let s = scales[k]
-        let m0 = m[0]
-        let s0 = s[0]
-        let m1 = m[1]
-        let s1 = s[1]
-        observe first <- Normal(loc=m0, scale=s0)
-        observe second <- Normal(loc=m1, scale=s1)
-    return first_cue
+        observe fed <- Feedback(contexts=c)
+    return fed
 
-# The same program with the history observed, which gives each history's
-# weight for pooling the commands.
-program weighted_history(prior : Real[Fin 8], contexts : Int[Fin 8, Fin 3], cues : Real[Fin 2, Fin 2], means : Real[Fin 8, Fin 2], scales : Real[Fin 8, Fin 2], k : Int, first_cue : Int, second_cue : Int, third_cue : Int, first : Real, second : Real) : Trial -> Trial
-    observe k <- Categorical(probs=prior)
-    let c = contexts[k]
-    let l0 = cues[c[0]]
-    let l1 = cues[c[1]]
-    let l2 = cues[c[2]]
-    observe first_cue <- Categorical(probs=l0)
-    observe second_cue <- Categorical(probs=l1)
-    observe third_cue <- Categorical(probs=l2)
-    let m = means[k]
-    let s = scales[k]
-    let m0 = m[0]
-    let s0 = s[0]
-    let m1 = m[1]
-    let s1 = s[1]
-    observe first <- Normal(loc=m0, scale=s0)
-    observe second <- Normal(loc=m1, scale=s1)
-    return k
-
-define inputs() : Real[Fin 8, Fin 3, Fin 6] !{} =
-    traverse(for k : Fin 8. k, k -> trajectory(k))
-
-define cue_laws() : Real[Fin 2, Fin 2] !{} =
-    let cues : Real[Fin 2, Fin 2] = [[0.8, 0.2], [0.3, 0.7]]
-    return cues
-
-define marginal(prior : Real[Fin 8], contexts : Int[Fin 8, Fin 3], cues : Real[Fin 2, Fin 2], means : Real[Fin 8, Fin 2], scales : Real[Fin 8, Fin 2]) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        filtered(prior, contexts, cues, means, scales, 0, 0, 1, 0.25, 0.3)
-
-define conditional(prior : Real[Fin 8], contexts : Int[Fin 8, Fin 3], cues : Real[Fin 2, Fin 2], means : Real[Fin 8, Fin 2], scales : Real[Fin 8, Fin 2], k : Int) : Real !{} =
-    let run <- history_run(prior, contexts, cues, means, scales, k)
-    return exp(run[1])
-
-define history_run(prior : Real[Fin 8], contexts : Int[Fin 8, Fin 3], cues : Real[Fin 2, Fin 2], means : Real[Fin 8, Fin 2], scales : Real[Fin 8, Fin 2], k : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        weighted_history(prior, contexts, cues, means, scales, k, 0, 0, 1, 0.25, 0.3)
-
-# The evidence for the cues and feedback, and the command on trial 3: the
-# predicted mean of the active context pooled over histories by weight.
-define filter_readout(part : Int) : Real !{} =
-    let tr <- inputs()
+# The law of the histories joint with the cues 0, 0, 1 that they show.
+define cue_joint() : Real[Fin 8] !{} =
+    let h <- histories()
     let prior <- history_prior()
-    let contexts <- histories()
-    let cues <- cue_laws()
-    let means = for k : Fin 8, t : Fin 2. tr[k, t, 4]
-    let scales = for k : Fin 8, t : Fin 2. sqrt(tr[k, t, 5])
-    let run <- marginal(prior, contexts, cues, means, scales)
-    let weights <- traverse(for k : Fin 8. k, k -> conditional(prior, contexts, cues, means, scales, k))
-    let commands = for k : Fin 8. tr[k, 2, 4]
-    return select(part == 0, exp(run[1]), sum(weights * commands) / sum(weights))
+    let phi : Real[Fin 2, Fin 2] = [[0.8, 0.2], [0.3, 0.7]]
+    return for k : Fin 8. prior[k] * phi[h[k, 0], 0] * phi[h[k, 1], 0] * phi[h[k, 2], 1]
+
+define fed_contexts() : Real[Fin 8, Fin 2] !{} =
+    let h <- histories()
+    return for k : Fin 8, t : Fin 2. real(h[k, t])
+
+define feedback_weight(cued : Real[Fin 8], contexts : Real[Fin 8, Fin 2]) : Real[Fin 2] * Real !{} =
+    handle score with Ch.weigh[Real[Fin 2]](0.0) in
+        filtered(cued, contexts, [0.25, 0.3])
+
+# The evidence for the cues and the feedback: the mass of the cues times the
+# program's marginal likelihood of the feedback given them.
+define evidence() : Real !{} =
+    let joint <- cue_joint()
+    let contexts <- fed_contexts()
+    let run <- feedback_weight(joint / sum(joint), contexts)
+    return sum(joint) * exp(run[1])
+
+# The command on trial 3: each history's predicted mean of its active
+# context, pooled by the history's weight given the cues and the feedback.
+define command() : Real !{} =
+    let h <- histories()
+    let joint <- cue_joint()
+    let contexts <- fed_contexts()
+    let likelihoods <- traverse(for k : Fin 8. k, k -> Feedback.log_density(contexts[k], [0.25, 0.3]))
+    let weights = joint * exp(likelihoods)
+    let commands <- traverse(for k : Fin 8. k, k -> history_command(h[k]))
+    return sum(weights * commands) / sum(weights)
+
+define history_command(contexts : Int[Fin 3]) : Real !{} =
+    let last <- filtered_history[3](for t : Fin 3. real(contexts[t]), [0.25, 0.3, 0.0], [1.0, 1.0, 0.0])
+    return last.command
+
+# The same feedback law from the varying-matrix likelihood of std.statespace.
+define varying(k : Int) : Real !{} =
+    let contexts <- fed_contexts()
+    let f <- dynamics()
+    let loadings = for t : Fin 2, i : Fin 1, j : Fin 2. select(real(j) == contexts[k, t], 1.0, 0.0)
+    SS.log_likelihood_varying[2, 1, 2](for t : Fin 2. f, for t : Fin 2. [0.01, -0.01], for t : Fin 2. [[0.0004, 0.0], [0.0, 0.0004]], loadings, for t : Fin 2. [0.0], for t : Fin 2. [[0.0025]], [0.2, -0.1], [[0.01, 0.0], [0.0, 0.02]], [[0.25], [0.3]], [1.0, 1.0])
+
+define declared(k : Int) : Real !{} =
+    let contexts <- fed_contexts()
+    Feedback.log_density(contexts[k], [0.25, 0.3])
+
+property "the declared feedback law is the varying-matrix likelihood of std.statespace" [numbers=float64] forall (k : Int in [0, 1, 2, 3, 4, 5, 6, 7]) =
+    expect declared(k) == varying(k) within 1e-12
 
 test "the filter over histories against Gaussian conditioning on each history" [numbers=float64] =
-    expect filter_readout(0) == 1.0966734095205161343 within 1e-12
-    expect filter_readout(1) == 0.16178979554960550840 within 1e-12
+    expect evidence() == 1.0966734095205161343 within 1e-12
+    expect command() == 0.16178979554960550840 within 1e-12
 ```
 
 Heald et al. also derive a more restricted solution for the channel phase, starting from the states and beliefs after the evoking trials. Hold $\Pi$, $a$, and $d$ fixed, omit informative cues and feedback, and start with state means $m_0$ that are independent of the initial context. A matrix read then applies $q_{n+1}=\Pi^\mathsf T q_n$, the motor update with unit input applies $m_{n+1}=a\odot m_n+d$, and a dot product gives the command $u_n=q_n\cdot m_n$. This reproduces SI Eqs. S53–S55.
 
-For instance, take the published coefficients $\Pi_{11}=.99$, $\Pi_{22}=.90$, $a_j=.95$, and $d=(.0075,-.0075)$ with the illustrative starting values $m_0=(1,-1)$ and $q_{0,1}=1/2$ or $1$. The first channel commands for the two starting beliefs are $.086175$ and $.93835$, and as $n$ grows both commands tend to $27/220$. These values are worked on paper and are not among the package's tests. The equality with the channel solution of Heald et al. is exact, but that solution itself approximates the full learner, which can continue to update its parameter statistics in the absence of feedback ([Heald et al., 2021, SI §§2.7 and 5.2.2, Eqs. S53–S55](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+For instance, take the published coefficients $\Pi_{11}=.99$, $\Pi_{22}=.90$, $a_j=.95$, and $d=(.0075,-.0075)$ with the illustrative starting values $m_0=(1,-1)$ and $q_{0,1}=1/2$ or $1$. The first channel commands for the two starting beliefs are $.086175$ and $.93835$, and as $n$ grows both commands tend to $27/220$. The equality with the channel solution of Heald et al. is exact, but that solution itself approximates the full learner, which can continue to update its parameter statistics in the absence of feedback ([Heald et al., 2021, SI §§2.7 and 5.2.2, Eqs. S53–S55](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
 
 ```qvr
-# The channel phase: a matrix read applies q_{n+1} = Pi^T q_n, the motor
-# update with unit input applies m_{n+1} = a m_n + d, and the command is
-# u_n = q_n . m_n. Pi_11 = .99, Pi_22 = .90, a = .95, d = (.0075, -.0075),
+# The channel phase: q_{n+1} = Pi^T q_n, m_{n+1} = a m_n + d, and the
+# command is u_n = q_n . m_n. Pi_11 = .99, Pi_22 = .90, a = .95, d = (.0075, -.0075),
 # and m_0 = (1, -1).
 define channel_step(transposed : Real[Fin 2, Fin 2], state : Real[Fin 4]) : Real[Fin 4] !{} =
-    let q <- A.read[2, 2](transposed, [state[0], state[1]])
-    let m <- Mo.update[2]([state[2], state[3]], [0.95, 0.95], [0.0075, -0.0075], 1.0)
+    let q = matmul(transposed, [state[0], state[1]])
+    let m = [0.95, 0.95] * [state[2], state[3]] + [0.0075, -0.0075]
     return [q[0], q[1], m[0], m[1]]
 
 define channel(start : Real, n : Int) : Real !{} =
@@ -156,7 +157,7 @@ define channel(start : Real, n : Int) : Real !{} =
     let first = [start, 1.0 - start, 1.0, -1.0]
     let states <- scan(for k : Fin 1000. k, first, state -> k -> channel_step(transposed, state))
     let s = states[n - 1]
-    A.dot[2]([s[0], s[1]], [s[2], s[3]])
+    return s[0] * s[2] + s[1] * s[3]
 
 test "channel commands against the closed forms of the channel solution" [numbers=float64] =
     expect channel(0.5, 1) == 0.086175 within 1e-12
@@ -194,8 +195,14 @@ define answered(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin 
     handle score with Ch.weigh[Int](0.0) in
         feedback(predicted, means, scales, context, y)
 
+# The responsibilities of the two contexts for the feedback: the program's
+# weight of each context, normalized.
+define posterior(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin 2], y : Real) : Real[Fin 2] !{} =
+    let weights <- traverse(for j : Fin 2. j, j -> responsibility(predicted, means, scales, j, y))
+    return weights / sum(weights)
+
 define cued(transposed : Real[Fin 2, Fin 2], beliefs : Real[Fin 2], cues : Real[Fin 2, Fin 2], cue : Int) : Real[Fin 2] !{} =
-    let ahead <- A.read[2, 2](transposed, beliefs)
+    let ahead = matmul(transposed, beliefs)
     let joint = for j : Fin 2. ahead[j] * cues[j, cue]
     return joint / sum(joint)
 
@@ -208,19 +215,32 @@ define single_trial(next_cue : Int) : Real !{} =
     let r = 0.0025
     let y = 0.3
     let means = [0.0, 0.0]
-    let before <- A.dot[2]([0.5, 0.5], means)
+    let before = sum([0.5, 0.5] * means)
     let predicted <- cued(transposed, [0.5, 0.5], cues, 0)
-    let m <- Mo.update[2](means, retention, drift, 1.0)
+    let m = retention * means + drift
     let v = retention * retention * [0.04, 0.04] + 0.0004
     let scales = sqrt(v + r)
-    let weights <- traverse(for j : Fin 2. j, j -> responsibility(predicted, m, scales, j, y))
-    let gamma = weights / sum(weights)
+    let gamma <- posterior(predicted, m, scales, y)
     let gain = v / (v + r)
     let learned = m + gamma * gain * (y - m)
-    let next <- Mo.update[2](learned, retention, drift, 1.0)
+    let next = retention * learned + drift
     let ahead <- cued(transposed, gamma, cues, next_cue)
-    let after <- A.dot[2](ahead, next)
+    let after = sum(ahead * next)
     return after - before
+
+define unequal_posterior() : Real[Fin 2] !{} =
+    let pi : Real[Fin 2, Fin 2] = [[0.9, 0.1], [0.2, 0.8]]
+    let cues : Real[Fin 2, Fin 2] = [[0.8, 0.2], [0.3, 0.7]]
+    let transposed = for j : Fin 2, i : Fin 2. pi[i, j]
+    let predicted <- cued(transposed, [0.5, 0.5], cues, 0)
+    let scales = sqrt([0.0404, 0.0404] + 0.0025)
+    posterior(predicted, [0.1, -0.1], scales, 0.3)
+
+# With zero starting means the feedback cannot tell the contexts apart, and
+# the responsibilities equal the predicted law; with means .1 and -.1 they
+# are Bayes' rule over the two Gaussian feedback laws.
+test "responsibilities against Bayes' rule when the contexts predict different feedback" [numbers=float64] =
+    expect unequal_posterior() == [0.9295699045583761, 0.07043009544162396] within 1e-12
 
 test "single-trial learning against K e gamma . psi" [numbers=float64] =
     expect single_trial(0) == 0.19839176041349954393 within 1e-12
@@ -328,78 +348,91 @@ define store() : D.List[Instance] !{} =
     let other : Instance = {item = "cat", goal = "lexical"}
     return D.Cons(lexical, D.Cons(semantic, D.Cons(lexical, D.Cons(other, D.Cons(semantic, D.Cons(lexical, empty))))))
 
-define same_goal(cue : Instance, trace : Instance) : Real !{} =
-    return select(cue.item == trace.item && cue.goal == trace.goal, 1.0, 0.0)
+# Two memories over the same traces: an instance counts toward a cue when it
+# shares the cue's item and goal, or its item alone.
+module SameGoal : A.TraceMemory
+    export family Trace : Type = Instance
+    export family Cue : Type = Instance
+    export family Content : Type = Real
+    export define zero() : Real !{} =
+        return 0.0
+    export define match(cue : Instance, trace : Instance) : Real !{} =
+        return select(cue.item == trace.item && cue.goal == trace.goal, 1.0, 0.0)
+    export define accumulate(total : Real, weight : Real, trace : Instance) : Real !{} =
+        return total + weight
 
-define same_item(cue : Instance, trace : Instance) : Real !{} =
-    return select(cue.item == trace.item, 1.0, 0.0)
+module SameItem : A.TraceMemory
+    export family Trace : Type = Instance
+    export family Cue : Type = Instance
+    export family Content : Type = Real
+    export define zero() : Real !{} =
+        return 0.0
+    export define match(cue : Instance, trace : Instance) : Real !{} =
+        return select(cue.item == trace.item, 1.0, 0.0)
+    export define accumulate(total : Real, weight : Real, trace : Instance) : Real !{} =
+        return total + weight
 
-define tally(total : Real, weight : Real, trace : Instance) : Real !{} =
-    return total + weight
+module Eligible = A.Pooled(SameGoal)
+module Encountered = A.Pooled(SameItem)
 
 define eligible(cue : Instance) : Real !{} =
     let traces <- store()
-    A.pool[Instance, Instance, Real](0.0, tally, same_goal, cue, traces)
+    Eligible.read(cue, traces)
 
 define encountered(cue : Instance) : Real !{} =
     let traces <- store()
-    A.pool[Instance, Instance, Real](0.0, tally, same_item, cue, traces)
+    Encountered.read(cue, traces)
 
 # Weibull finishing times of common shape 2 from a common origin: scale 1.2
-# for the algorithm and 1.5 for each instance.
-distribution Clock(scale : Real, shape : Real) [scale=positive, shape=positive] : Real
-    define log_density(t : Real) : Real !{} =
-        return weight_value(log_prob(Weibull(scale=scale, concentration=shape), t))
-    define log_cdf(t : Real) : Real !{} =
-        return log(1.0 - exp(-exp(shape * log(t / scale))))
-    define log_ccdf(t : Real) : Real !{} =
-        return -exp(shape * log(t / scale))
+# for the algorithm and 1.5 for each instance. On the clock t^2 the classes
+# have rates 1.2^-2 and n 1.5^-2, and the minimum is a Weibull time of shape
+# 2 whose rate is their sum.
+define rates(n : Real) : Real[Fin 2] !{} =
+    return [exp(-2.0 * log(1.2)), n * exp(-2.0 * log(1.5))]
 
-# The survival of the minimum: the algorithm and n instances all running.
-define survival(n : Real, t : Real) : Real !{} =
-    let algorithm <- Clock.log_ccdf(1.2, 2.0, t)
-    let instance <- Clock.log_ccdf(1.5, 2.0, t)
-    return exp(algorithm + n * instance)
+define fastest(n : Real) : Real !{} =
+    let r <- rates(n)
+    return exp(-0.5 * log(sum(r)))
 
 define edges() : Real[Fin 5] !{} =
     return [0.0, 0.3, 0.6, 1.0, 2.0]
 
-# The law of the binned minimum, with the survivor mass past the deadline as
-# its last entry, and the rates a^-k of the two classes.
-define bins(n : Real) : Real[Fin 5] !{} =
-    let e <- edges()
-    let s <- traverse(e, t -> survival(n, t))
-    return for b : Fin 5. select(b == 4, s[4], s[min(b, 3)] - s[min(b + 1, 4)])
-
-define rates(n : Real) : Real[Fin 2] !{} =
-    return [exp(-2.0 * log(1.2)), n * exp(-2.0 * log(1.5))]
-
 # The restricted readout: the winner by choice proportional to rate, and the
-# bin of the minimum.
-program respond(rates : Real[Fin 2], bins : Real[Fin 5], winner : Int, bin : Int) : Trial -> Trial
-    observe winner <- Categorical(probs=rates)
-    observe bin <- Categorical(probs=bins)
-    return bin
+# minimum recorded as the bin that holds it, or as past the deadline of 2.
+program respond(rates : Real[Fin 2], scale : Real, winner : Int, time : Real, upper : Real, status : Int) : Trial -> Trial
+    let chances = rates / sum(rates)
+    observe winner <- Categorical(probs=chances)
+    observe time <- Weibull(scale=scale, concentration=2.0) [cens=status, cens_upper=upper]
+    return winner
 
-define weighed(rates : Real[Fin 2], bins : Real[Fin 5], winner : Int, bin : Int) : Int * Real !{} =
+define weighed(rates : Real[Fin 2], scale : Real, winner : Int, time : Real, upper : Real, status : Int) : Int * Real !{} =
     handle score with Ch.weigh[Int](0.0) in
-        respond(rates, bins, winner, bin)
+        respond(rates, scale, winner, time, upper, status)
 
+# Bin b < 4 is the interval (e_b, e_(b+1)]; bin 4 is the survivor mass past
+# the deadline.
 define joint(cue : Instance, winner : Int, bin : Int) : Real !{} =
     let n <- eligible(cue)
     let r <- rates(n)
-    let b <- bins(n)
-    let run <- weighed(r, b, winner, bin)
+    let scale <- fastest(n)
+    let e <- edges()
+    let run <- weighed(r, scale, winner, e[min(bin, 4)], e[min(bin + 1, 4)], select(bin == 4, 1, 2))
     return exp(run[1])
 
 # The race itself: the winner's finishing density times the survival of
 # every other clock, integrated over the bin.
+define survival(scale : Real, t : Real) : Real !{} =
+    return exp(-(t / scale) * (t / scale))
+
+define density(scale : Real, t : Real) : Real !{} =
+    return exp(weight_value(log_prob(Weibull(scale=scale, concentration=2.0), t)))
+
 define finishing(n : Real, winner : Int, t : Real) : Real !{} =
-    let fa <- Clock.log_density(1.2, 2.0, t)
-    let fm <- Clock.log_density(1.5, 2.0, t)
-    let sa <- Clock.log_ccdf(1.2, 2.0, t)
-    let sm <- Clock.log_ccdf(1.5, 2.0, t)
-    return select(winner == 0, exp(fa + n * sm), n * exp(fm + (n - 1.0) * sm + sa))
+    let fa <- density(1.2, t)
+    let fm <- density(1.5, t)
+    let sa <- survival(1.2, t)
+    let sm <- survival(1.5, t)
+    return select(winner == 0, fa * exp(n * log(sm)), n * fm * exp((n - 1.0) * log(sm)) * sa)
 
 define raced(cue : Instance, winner : Int, bin : Int) : Real !{} =
     let n <- eligible(cue)
@@ -419,14 +452,14 @@ define retrieved(n : Real, x : Real) : Real !{} =
     return 0.5 * x * sum(rule.weights * values)
 
 define instances(n : Real, t : Real) : Real !{} =
-    let fm <- Clock.log_density(1.5, 2.0, t)
-    let sm <- Clock.log_ccdf(1.5, 2.0, t)
-    return n * exp(fm + (n - 1.0) * sm)
+    let fm <- density(1.5, t)
+    let sm <- survival(1.5, t)
+    return n * fm * exp((n - 1.0) * log(sm))
 
 define unfinished(cue : Instance) : Real !{} =
     let n <- eligible(cue)
-    let b <- bins(n)
-    return b[4]
+    let scale <- fastest(n)
+    survival(scale, 2.0)
 
 define probe() : Instance !{} =
     return {item = "dog", goal = "lexical"}
@@ -437,10 +470,6 @@ define probe_counts() : Real[Fin 2] !{} =
     let n <- eligible(cue)
     let m <- encountered(cue)
     return [n, m]
-
-define probe_count(part : Int) : Real !{} =
-    let counts <- probe_counts()
-    return counts[part]
 
 define probe_joint(winner : Int, bin : Int) : Real !{} =
     let cue <- probe()
@@ -458,8 +487,7 @@ define contracted(c : Real, n : Real) : Real !{} =
     retrieved(c * n, 0.7 * exp(-0.5 * log(c)))
 
 test "pool counts the instances of the attended item and goal" =
-    expect probe_count(0) == 3.0 exactly
-    expect probe_count(1) == 5.0 exactly
+    expect probe_counts() == [3.0, 5.0] exactly
 
 property "the rate-proportional winner and the binned minimum are the integrated race" [numbers=float64] forall (winner : Int in [0, 1], bin : Int in [0, 1, 2, 3]) =
     expect probe_joint(winner, bin) == probe_raced(winner, bin) within 1e-12

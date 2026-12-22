@@ -10,11 +10,9 @@ Murre and Dros compare several aggregate curves, including a power function of p
 At unequal rates, the two exponential amplitudes of that sum are $(\mu_1-\mu_1\mu_2/(a_1-a_2),\mu_1\mu_2/(a_1-a_2))$, and both are nonnegative if $a_1>a_2$ and $0\le\mu_2\le a_1-a_2$. In that region, a pair of independently decaying stores with those amplitudes produces the same curve, which explains the matching fits in Table 5: the aggregate curve cannot distinguish a transfer between stores from independent decay. An intervention on one store would distinguish them, but it requires the states themselves. The optional one-day step adds an offset to the power curve that applies only beyond that age. Its fit varies across individuals, and the experiment does not identify the cause of the deviation ([Murre and Dros, 2015, pp. 15–21, Tables 4–5 and Figs. 2–4](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#murre-and-dros-2015)).
 
 ```qvr
-import memory_mechanisms.association as A
+import std.ode as O
+import memory_mechanisms.forgetting as F
 import memory_mechanisms.choice as C
-import memory_mechanisms.interference as I
-
-record Chain {mu1 : Real, a1 : Real, mu2 : Real, a2 : Real}
 
 family Study : Type
     constructor Ebbinghaus : Study
@@ -23,7 +21,7 @@ family Study : Type
     constructor Dros : Study
 
 # The MCM rows of Table 5, fitted with time in seconds.
-define fitted(study : Study) : Chain !{} =
+define fitted(study : Study) : F.Chain !{} =
     case study
         Ebbinghaus =>
             return {mu1 = 0.704, a1 = 0.000319, mu2 = 0.000145, a2 = 0.000000179}
@@ -34,52 +32,14 @@ define fitted(study : Study) : Chain !{} =
         Dros =>
             return {mu1 = 0.563, a1 = 0.000353, mu2 = 0.000188, a2 = 0.000001}
 
-signature SavingsCurve
-    define savings(p : Chain, t : Real) : Real !{}
-
-# The equation for Q(t) printed on p. 18.
-module MemoryChain : SavingsCurve
-    export define savings(p : Chain, t : Real) : Real !{} =
-        return p.mu1 * exp(-p.a1 * t) + p.mu1 * p.mu2 * (exp(-p.a2 * t) - exp(-p.a1 * t)) / (p.a1 - p.a2)
-
-signature TwoStores
-    define initial(p : Chain) : Real[Fin 2] !{}
-    define transition(p : Chain, dt : Real) : Real[Fin 2, Fin 2] !{}
-
-# Store 1 decays at a1 and transfers to store 2, which decays at a2.
-module Consolidation : TwoStores
-    export define initial(p : Chain) : Real[Fin 2] !{} =
-        return [p.mu1, 0.0]
-    export define transition(p : Chain, dt : Real) : Real[Fin 2, Fin 2] !{} =
-        let c <- transfer()
-        return [[exp(-p.a1 * dt), 0.0], [c, exp(-p.a2 * dt)]]
-    where
-        define transfer() : Real !{} =
-            if p.a1 == p.a2 then
-                return p.mu2 * dt * exp(-p.a1 * dt)
-            else
-                return p.mu2 * (exp(-p.a2 * dt) - exp(-p.a1 * dt)) / (p.a1 - p.a2)
-
-# Two stores that decay independently from the translated amplitudes.
-module Parallel : TwoStores
-    export define initial(p : Chain) : Real[Fin 2] !{} =
-        let second = p.mu1 * p.mu2 / (p.a1 - p.a2)
-        return [p.mu1 - second, second]
-    export define transition(p : Chain, dt : Real) : Real[Fin 2, Fin 2] !{} =
-        return [[exp(-p.a1 * dt), 0.0], [0.0, exp(-p.a2 * dt)]]
-
-define advance(module S : TwoStores, p : Chain, state : Real[Fin 2], dt : Real) : Real[Fin 2] !{} =
+# The curve of a two-store system read through its transition matrix over a
+# delay.
+define advance(module S : F.TwoStores, p : F.Chain, state : Real[Fin 2], dt : Real) : Real[Fin 2] !{} =
     let step <- S.transition(p, dt)
-    A.read[2, 2](step, state)
+    return matmul(step, state)
 
-module Readout(S : TwoStores) : SavingsCurve
-    export define savings(p : Chain, t : Real) : Real !{} =
-        let initial <- S.initial(p)
-        let state <- advance(S, p, initial, t)
-        return sum(state)
-
-module Transfer = Readout(Consolidation)
-module Independent = Readout(Parallel)
+module Transfer = F.Readout(F.Consolidation)
+module Independent = F.Readout(F.Parallel)
 
 # The retention intervals of Tables 1 to 3 in seconds, as increments.
 define increments() : Real[Fin 7] !{} =
@@ -90,19 +50,23 @@ define elapsed(interval : Int) : Real !{} =
     let totals = cumsum(steps)
     return totals[interval]
 
-define curve(module M : SavingsCurve, study : Study, interval : Int) : Real !{} =
+define curve(module M : F.RetentionCurve, study : Study, interval : Int) : Real !{} =
     let p <- fitted(study)
     let t <- elapsed(interval)
-    M.savings(p, t)
+    let r <- M.log_retention(p, t)
+    return exp(r)
 
-define scheduled(module S : TwoStores, study : Study, interval : Int) : Real !{} =
+define curves(module M : F.RetentionCurve, study : Study) : Real[Fin 7] !{} =
+    traverse(for i : Fin 7. i, i -> curve(M, study, i))
+
+define scheduled(module S : F.TwoStores, study : Study, interval : Int) : Real !{} =
     let p <- fitted(study)
     let initial <- S.initial(p)
     let steps <- increments()
     let states <- scan(steps, initial, state -> dt -> advance(S, p, state, dt))
     return sum(states[interval])
 
-define lesioned(module S : TwoStores, study : Study, before : Real, after : Real) : Real !{} =
+define lesioned(module S : F.TwoStores, study : Study, before : Real, after : Real) : Real !{} =
     let p <- fitted(study)
     let initial <- S.initial(p)
     let held <- advance(S, p, initial, before)
@@ -110,37 +74,90 @@ define lesioned(module S : TwoStores, study : Study, before : Real, after : Real
     return sum(kept)
 
 property "the store chain read through its transition matrix gives the printed MCM curve" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect curve(Transfer, study, interval) == curve(MemoryChain, study, interval) within 1e-12
+    expect curve(Transfer, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
 
 property "independent stores with translated amplitudes give the same curve" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect curve(Independent, study, interval) == curve(MemoryChain, study, interval) within 1e-12
+    expect curve(Independent, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
 
 property "transitions over successive intervals compose to the transition over their sum" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect scheduled(Consolidation, study, interval) == curve(MemoryChain, study, interval) within 1e-12
-    expect scheduled(Parallel, study, interval) == curve(MemoryChain, study, interval) within 1e-12
+    expect scheduled(F.Consolidation, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
+    expect scheduled(F.Parallel, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
+
+# The two stores as the linear equation dr1 = -a1 r1, dr2 = mu2 r1 - a2 r2,
+# integrated by fourth-order Runge-Kutta in 300 steps over the first two
+# retention intervals.
+define flowed(study : Study, interval : Int) : Real[Fin 2] !{} =
+    let p <- fitted(study)
+    let a : Real[Fin 2, Fin 2] = [[-p.a1, 0.0], [p.mu2, -p.a2]]
+    let f <- O.linear_field[2](a, [0.0, 0.0])
+    let t <- elapsed(interval)
+    let ts = for k : Fin 301. t * real(k) / 300.0
+    let path <- O.rk4[2, 301](f, [p.mu1, 0.0], ts)
+    return path[300]
+
+define stepped(study : Study, interval : Int) : Real[Fin 2] !{} =
+    let p <- fitted(study)
+    let initial <- F.Consolidation.initial(p)
+    let t <- elapsed(interval)
+    advance(F.Consolidation, p, initial, t)
+
+property "the transition of the store chain is the flow of the two-store equation" [numbers=float64] forall (study : Study, interval : Int in [0, 1]) =
+    expect flowed(study, interval) == stepped(study, interval) within 1e-10
 
 test "the Dros curve at the seven intervals of Table 1" [numbers=float64] =
-    expect curve(MemoryChain, Dros, 0) == 0.47206109029132506 within 1e-12
-    expect curve(MemoryChain, Dros, 1) == 0.37321777399978198 within 1e-12
-    expect curve(MemoryChain, Dros, 2) == 0.29110968915721242 within 1e-12
-    expect curve(MemoryChain, Dros, 3) == 0.27580398534221262 within 1e-12
-    expect curve(MemoryChain, Dros, 4) == 0.25297493568256116 within 1e-12
-    expect curve(MemoryChain, Dros, 5) == 0.17905453341128771 within 1e-12
-    expect curve(MemoryChain, Dros, 6) == 0.020649485738070565 within 1e-12
+    expect curves(F.MemoryChain, Dros) == [0.47206109029132506, 0.37321777399978198, 0.29110968915721242, 0.27580398534221262, 0.25297493568256116, 0.17905453341128771, 0.020649485738070565] within 1e-12
+
+# The savings of Table 3 at the seven intervals.
+define observed(study : Study) : Real[Fin 7] !{} =
+    case study
+        Ebbinghaus =>
+            return [0.582, 0.442, 0.358, 0.337, 0.278, 0.254, 0.211]
+        Mack =>
+            return [0.544, 0.432, 0.285, 0.316, 0.365, 0.309, 0.258]
+        Seitz =>
+            return [0.442, 0.325, 0.270, 0.270, 0.286, 0.205, 0.201]
+        Dros =>
+            return [0.472, 0.373, 0.276, 0.317, 0.230, 0.168, 0.041]
+
+define deviation(study : Study) : Real !{} =
+    let fit <- traverse(for i : Fin 7. i, i -> curve(F.MemoryChain, study, i))
+    let data <- observed(study)
+    return sum((fit - data) * (fit - data))
+
+# Table 5 prints, for each study, the summed squared deviation of the MCM
+# fit from the savings of Table 3, and the amplitudes of the summed
+# exponential fit, which the MCM parameters translate to. The printed
+# parameters have three significant digits, and the tolerances allow for
+# that rounding.
+test "the MCM rows of Table 5 against their printed squared deviations" [numbers=float64] =
+    expect deviation(Ebbinghaus) == 0.00469 within 0.0001
+    expect deviation(Mack) == 0.00356 within 0.0001
+    expect deviation(Seitz) == 0.00276 within 0.0001
+    expect deviation(Dros) == 0.00295 within 0.0001
+
+define amplitudes(study : Study) : Real[Fin 2] !{} =
+    let p <- fitted(study)
+    F.Parallel.initial(p)
+
+test "the MCM rows of Table 5 against its summed exponential rows" [numbers=float64] =
+    expect amplitudes(Ebbinghaus) == [0.383, 0.321] within 0.0015
+    expect amplitudes(Mack) == [0.315, 0.323] within 0.0015
+    expect amplitudes(Seitz) == [0.304, 0.266] within 0.0015
+    expect amplitudes(Dros) == [0.262, 0.3] within 0.0015
 
 test "a lesion of store 1 after one hour separates transfer from independent decay" [numbers=float64] =
-    expect lesioned(Consolidation, Dros, 3600.0, 86400.0) == 0.1974203343710496 within 1e-12
-    expect lesioned(Parallel, Dros, 3600.0, 86400.0) == 0.27481287606206783 within 1e-12
+    expect lesioned(F.Consolidation, Dros, 3600.0, 86400.0) == 0.1974203343710496 within 1e-12
+    expect lesioned(F.Parallel, Dros, 3600.0, 86400.0) == 0.27481287606206783 within 1e-12
 
-define equal_rates() : Chain !{} =
+define equal_rates() : F.Chain !{} =
     return {mu1 = 0.5, a1 = 0.001, mu2 = 0.0004, a2 = 0.001}
 
 define equal_rate_gap(split : Bool) : Real !{} =
     let p <- equal_rates()
-    let initial <- Consolidation.initial(p)
-    let once <- advance(Consolidation, p, initial, 2400.0)
-    let half <- advance(Consolidation, p, initial, 1200.0)
-    let twice <- advance(Consolidation, p, half, 1200.0)
+    let initial <- F.Consolidation.initial(p)
+    let once <- advance(F.Consolidation, p, initial, 2400.0)
+    let half <- advance(F.Consolidation, p, initial, 1200.0)
+    let twice <- advance(F.Consolidation, p, half, 1200.0)
     return select(split, sum(twice), sum(once))
 
 test "at equal rates the transfer coefficient still composes over intervals" [numbers=float64] =
@@ -240,16 +257,16 @@ module PowerRule : Confusion
     export define confusions(c : Real, ages : Real[Fin 4], attempt : Int) : Real[Fin 4] !{} =
         let target = ages[attempt]
         let similarity = for j : Fin 4. exp(-c * abs(log(target) - log(ages[j])))
-        I.choice_probabilities[4](similarity)
+        C.Ratio.probabilities[4](similarity, 1.0)
 
 module DistanceRule : Confusion
     export define confusions(c : Real, ages : Real[Fin 4], attempt : Int) : Real[Fin 4] !{} =
         let target = ages[attempt]
         let closeness = for j : Fin 4. -abs(log(target) - log(ages[j]))
-        I.gumbel_probabilities[4](closeness, 1.0 / c)
+        C.Gumbel.probabilities[4](closeness, 1.0 / c)
 ```
 
-For the recall summaries of Brown et al., apply `threshold_probability` from [`memory_mechanisms.choice`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) to each conditional score, with threshold $t$ and scale $1/s$. The appendix then takes the diagonal for forward serial recall and, for free recall, the column sums capped at one. With the age arrays of Table A1 and $c=7$, $t=.6$, and $s=8$, this calculation gives free recall proportions $(.730385,.587195,.635830,.846897)$ and serial recall proportions $(.901072,.616400,.441507,.514154)$, which round to the published summaries. The calculation is worked on paper from the published parameters, and no test of the package repeats it.
+For the recall summaries of Brown et al., apply `threshold_probability` from [`memory_mechanisms.choice`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) to each conditional score, with threshold $t$ and scale $1/s$. The appendix then takes the diagonal for forward serial recall and, for free recall, the column sums capped at one. With the age arrays of Table A1 and $c=7$, $t=.6$, and $s=8$, this calculation gives free recall proportions $(.730385,.587195,.635830,.846897)$ and serial recall proportions $(.901072,.616400,.441507,.514154)$, which round to the published summaries.
 
 The capped column sum is the scoring rule that Brown et al. report. It generally differs from the probability of at least one success across independent probes. Where the source renormalizes a row, preserve that operation. The reconstruction simulations of Brown et al. also remove marginal response bias iteratively, and a matrix of adjusted marginals leaves the distribution on whole permutations unspecified. The generation of rehearsals, an endogenous order of queries, and latency remain open ([Brown et al., 2007, Eq. 6, pp. 545 and 558–559, and Table A1](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#brown-et-al-2007)).
 
