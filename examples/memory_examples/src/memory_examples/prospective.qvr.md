@@ -162,11 +162,17 @@ define tree_at(p : Real, m : Real, target : Bool, matches : Bool, response : Ans
     tree_mass(params, target, matches, response)
 
 # Appendix A: the difference of the intention masses on target and
-# nontarget trials (part 0), and the recovered P (part 1).
-define inverted(p : Real, m : Real, part : Int) : Real !{} =
+# nontarget trials is P M, and P is recovered from the nontarget mass
+# P (1 - M) g with g = .1.
+define difference(p : Real, m : Real) : Real !{} =
     let h1 <- pooled_at(p, m, true, true, Intention)
     let h0 <- pooled_at(p, m, false, false, Intention)
-    return select(part == 0, h1 - h0, h0 / 0.1 + (h1 - h0))
+    return h1 - h0
+
+define recovered(p : Real, m : Real) : Real !{} =
+    let h1 <- pooled_at(p, m, true, true, Intention)
+    let h0 <- pooled_at(p, m, false, false, Intention)
+    return h0 / 0.1 + (h1 - h0)
 
 test "the four color-by-intention cells against exact branch products" [numbers=float64] =
     expect record_at(0.6, 0.7, true, true, false, true) == 0.5058 within 1e-12
@@ -182,8 +188,8 @@ property "pooling the intention cells gives the implemented three-response tree"
     expect pooled_at(p, 0.7, target, matches, ColorNonmatch) == tree_at(p, 0.7, target, matches, ColorNonmatch) within 1e-12
 
 property "Appendix A recovers P and M from the intention masses" [numbers=float64] forall (p : Real in [0.3, 0.6, 0.9], m : Real in [0.2, 0.7]) =
-    expect inverted(p, m, 0) == p * m within 1e-12
-    expect inverted(p, m, 1) == p within 1e-12
+    expect difference(p, m) == p * m within 1e-12
+    expect recovered(p, m) == p within 1e-12
 ```
 
 ## Strickland et al. 2018

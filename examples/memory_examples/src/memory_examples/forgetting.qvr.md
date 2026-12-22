@@ -50,14 +50,28 @@ define elapsed(interval : Int) : Real !{} =
     let totals = cumsum(steps)
     return totals[interval]
 
-define curve(module M : F.RetentionCurve, study : Study, interval : Int) : Real !{} =
-    let p <- fitted(study)
+# The retention of a curve at its own parameters after the given interval.
+define curve(module M : F.RetentionCurve, p : M.Parameters, interval : Int) : Real !{} =
     let t <- elapsed(interval)
     let r <- M.log_retention(p, t)
     return exp(r)
 
-define curves(module M : F.RetentionCurve, study : Study) : Real[Fin 7] !{} =
-    traverse(for i : Fin 7. i, i -> curve(M, study, i))
+# Each curve read at the MCM row of a study: the printed form of the MCM,
+# the store chain read through its transition, and independent stores.
+define printed(study : Study, interval : Int) : Real !{} =
+    let p <- fitted(study)
+    curve(F.MemoryChain, p, interval)
+
+define transferred(study : Study, interval : Int) : Real !{} =
+    let p <- fitted(study)
+    curve(Transfer, p, interval)
+
+define independent(study : Study, interval : Int) : Real !{} =
+    let p <- fitted(study)
+    curve(Independent, p, interval)
+
+define printed_curve(study : Study) : Real[Fin 7] !{} =
+    traverse(for i : Fin 7. i, i -> printed(study, i))
 
 define scheduled(module S : F.TwoStores, study : Study, interval : Int) : Real !{} =
     let p <- fitted(study)
@@ -74,14 +88,14 @@ define lesioned(module S : F.TwoStores, study : Study, before : Real, after : Re
     return sum(kept)
 
 property "the store chain read through its transition matrix gives the printed MCM curve" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect curve(Transfer, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
+    expect transferred(study, interval) == printed(study, interval) within 1e-12
 
 property "independent stores with translated amplitudes give the same curve" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect curve(Independent, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
+    expect independent(study, interval) == printed(study, interval) within 1e-12
 
 property "transitions over successive intervals compose to the transition over their sum" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect scheduled(F.Consolidation, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
-    expect scheduled(F.Parallel, study, interval) == curve(F.MemoryChain, study, interval) within 1e-12
+    expect scheduled(F.Consolidation, study, interval) == printed(study, interval) within 1e-12
+    expect scheduled(F.Parallel, study, interval) == printed(study, interval) within 1e-12
 
 # The two stores as the linear equation dr1 = -a1 r1, dr2 = mu2 r1 - a2 r2,
 # integrated by fourth-order Runge-Kutta in 300 steps over the first two
@@ -105,7 +119,7 @@ property "the transition of the store chain is the flow of the two-store equatio
     expect flowed(study, interval) == stepped(study, interval) within 1e-10
 
 test "the Dros curve at the seven intervals of Table 1" [numbers=float64] =
-    expect curves(F.MemoryChain, Dros) == [0.47206109029132506, 0.37321777399978198, 0.29110968915721242, 0.27580398534221262, 0.25297493568256116, 0.17905453341128771, 0.020649485738070565] within 1e-12
+    expect printed_curve(Dros) == [0.47206109029132506, 0.37321777399978198, 0.29110968915721242, 0.27580398534221262, 0.25297493568256116, 0.17905453341128771, 0.020649485738070565] within 1e-12
 
 # The savings of Table 3 at the seven intervals.
 define observed(study : Study) : Real[Fin 7] !{} =
@@ -120,7 +134,7 @@ define observed(study : Study) : Real[Fin 7] !{} =
             return [0.472, 0.373, 0.276, 0.317, 0.230, 0.168, 0.041]
 
 define deviation(study : Study) : Real !{} =
-    let fit <- traverse(for i : Fin 7. i, i -> curve(F.MemoryChain, study, i))
+    let fit <- printed_curve(study)
     let data <- observed(study)
     return sum((fit - data) * (fit - data))
 

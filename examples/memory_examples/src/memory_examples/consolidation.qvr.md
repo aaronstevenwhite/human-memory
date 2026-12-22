@@ -247,51 +247,25 @@ define correct(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
 define days() : Int[Fin 4] !{} =
     return [0, 2, 5, 10]
 
-define winocur_cortex() : Real[Fin 2, Fin 4] !{} =
-    let t : Real[Fin 2, Fin 4] = [[0.04585823414247369, 0.24892193429290788, 0.27973531362324533, 0.23054996497119953], [0.5027449688858935, 0.44746650741590066, 0.36801613779327735, 0.25730947326126685]]
-    return t
-
-define winocur_correct() : Real[Fin 2, Fin 4] !{} =
-    let t : Real[Fin 2, Fin 4] = [[0.5229291170712368, 0.6244609671464539, 0.6398676568116226, 0.6152749824855998], [0.7639734647719983, 0.7316092641452346, 0.6878085401623806, 0.6297145897100306]]
-    return t
-
-define kim_cortex() : Real[Fin 2, Fin 4] !{} =
-    let t : Real[Fin 2, Fin 4] = [[0.02685864943184541, 0.07931950604684439, 0.14144324898203398, 0.2130584553411168], [0.23797747822178333, 0.2608621363120584, 0.28793597539769805, 0.31826884715956244]]
-    return t
-
-define kim_correct() : Real[Fin 2, Fin 4] !{} =
-    let t : Real[Fin 2, Fin 4] = [[0.5134293247159227, 0.5396597530234222, 0.570721624491017, 0.6065292276705584], [0.8014891520389719, 0.7901913084829053, 0.7759251948630511, 0.7568908320440385]]
-    return t
-
-define cortex_on(module F : Fit, k : Int, sham : Bool) : Real !{} =
+define cortex_curve(module F : Fit, sham : Bool) : Real[Fin 4] !{} =
     let lesions <- days()
-    cortex(F, lesions[k], sham)
+    traverse(lesions, lesion -> cortex(F, lesion, sham))
 
-define correct_on(module F : Fit, k : Int, sham : Bool) : Real !{} =
+define correct_curve(module F : Fit, sham : Bool) : Real[Fin 4] !{} =
     let lesions <- days()
-    correct(F, lesions[k], sham)
+    traverse(lesions, lesion -> correct(F, lesion, sham))
 
-define winocur_value(table : Int, row : Int, k : Int) : Real !{} =
-    let cortical <- winocur_cortex()
-    let answers <- winocur_correct()
-    return select(table == 0, cortical[row, k], answers[row, k])
+test "Winocur 1990 against the closed form for the cortical strength" [numbers=float64] =
+    expect cortex_curve(Winocur, false) == [0.04585823414247369, 0.24892193429290788, 0.27973531362324533, 0.23054996497119953] within 1e-12
+    expect cortex_curve(Winocur, true) == [0.5027449688858935, 0.44746650741590066, 0.36801613779327735, 0.25730947326126685] within 1e-12
+    expect correct_curve(Winocur, false) == [0.5229291170712368, 0.6244609671464539, 0.6398676568116226, 0.6152749824855998] within 1e-12
+    expect correct_curve(Winocur, true) == [0.7639734647719983, 0.7316092641452346, 0.6878085401623806, 0.6297145897100306] within 1e-12
 
-define kim_value(table : Int, row : Int, k : Int) : Real !{} =
-    let cortical <- kim_cortex()
-    let answers <- kim_correct()
-    return select(table == 0, cortical[row, k], answers[row, k])
-
-property "Winocur 1990 against the closed form for the cortical strength" [numbers=float64] forall (k : Int in [0, 1, 2, 3]) =
-    expect cortex_on(Winocur, k, false) == winocur_value(0, 0, k) within 1e-12
-    expect cortex_on(Winocur, k, true) == winocur_value(0, 1, k) within 1e-12
-    expect correct_on(Winocur, k, false) == winocur_value(1, 0, k) within 1e-12
-    expect correct_on(Winocur, k, true) == winocur_value(1, 1, k) within 1e-12
-
-property "Kim and Fanselow 1992 against the closed form for the cortical strength" [numbers=float64] forall (k : Int in [0, 1, 2, 3]) =
-    expect cortex_on(KimFanselow, k, false) == kim_value(0, 0, k) within 1e-12
-    expect cortex_on(KimFanselow, k, true) == kim_value(0, 1, k) within 1e-12
-    expect correct_on(KimFanselow, k, false) == kim_value(1, 0, k) within 1e-12
-    expect correct_on(KimFanselow, k, true) == kim_value(1, 1, k) within 1e-12
+test "Kim and Fanselow 1992 against the closed form for the cortical strength" [numbers=float64] =
+    expect cortex_curve(KimFanselow, false) == [0.02685864943184541, 0.07931950604684439, 0.14144324898203398, 0.2130584553411168] within 1e-12
+    expect cortex_curve(KimFanselow, true) == [0.23797747822178333, 0.2608621363120584, 0.28793597539769805, 0.31826884715956244] within 1e-12
+    expect correct_curve(KimFanselow, false) == [0.5134293247159227, 0.5396597530234222, 0.570721624491017, 0.6065292276705584] within 1e-12
+    expect correct_curve(KimFanselow, true) == [0.8014891520389719, 0.7901913084829053, 0.7759251948630511, 0.7568908320440385] within 1e-12
 ```
 
 This translation concerns the recurrence for expected cortical strength that McClelland et al. print for the simplified model. A stochastic trajectory of individually replayed episodes, the backpropagation simulations, and an account of the detail that remains after hippocampal damage each make additional commitments ([McClelland et al., 1995, Fig. 14 and Eqs. 3–9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#mcclelland-et-al-1995)).

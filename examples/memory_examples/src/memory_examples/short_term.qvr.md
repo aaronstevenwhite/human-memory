@@ -638,14 +638,11 @@ test "slots plus averaging over bins against a numerical convolution" [numbers=f
 
 # Variable precision (SI Eqs. S8 and S15): the precision of the probed item
 # is drawn from a gamma law with mean 4 and scale 1, and the report adds
-# motor noise of concentration 20.
-distribution Precision(mean : Real, scale : Real) [mean=positive, scale=positive] : Real
-    define log_density(j : Real) : Real !{} =
-        return weight_value(log_prob(Gamma(concentration=mean / scale, rate=1.0 / scale), j))
-    define log_cdf(j : Real) : Real !{} =
-        return log(gammainc(mean / scale, j / scale))
-    define log_ccdf(j : Real) : Real !{} =
-        return log(1.0 - gammainc(mean / scale, j / scale))
+# motor noise of concentration 20. The gamma law with mean 4 and scale 1
+# has shape 4 and rate 1, and its distribution function is the regularized
+# lower incomplete gamma function.
+define precision_density(j : Real) : Real !{} =
+    return exp(weight_value(log_prob(Gamma(concentration=4.0, rate=1.0), j)))
 
 define precise_mass(j : Real, bin : Int) : Real !{} =
     let k <- concentration(j)
@@ -656,9 +653,9 @@ define panel(bin : Int, low : Real, high : Real) : Real !{} =
     let rule = gauss_legendre(size=32)
     let half = 0.5 * (high - low)
     let nodes = half * rule.nodes + 0.5 * (low + high)
-    let densities <- traverse(nodes, j -> Precision.log_density(4.0, 1.0, j))
+    let densities <- traverse(nodes, j -> precision_density(j))
     let masses <- traverse(nodes, j -> precise_mass(j, bin))
-    return half * sum(rule.weights * exp(densities) * masses)
+    return half * sum(rule.weights * densities * masses)
 
 # The report law integrated over precision on [0, 40]; the omitted tail has
 # gamma probability below 5e-14.
@@ -668,11 +665,7 @@ define variable_mass(bin : Int) : Real !{} =
     return sum(parts)
 
 define probability_below(j : Real) : Real !{} =
-    if j == 0.0 then
-        return 0.0
-    else
-        let l <- Precision.log_cdf(4.0, 1.0, j)
-        return exp(l)
+    return gammainc(4.0, j)
 
 define cell_probability(cell : Int) : Real !{} =
     let high <- probability_below(2.0 * real(cell) + 2.0)

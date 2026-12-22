@@ -54,8 +54,6 @@ export signature HistoryCut
     family History : Type
     define earlier(s : Time, t : Time) : Time !{}
     define restrict(through : Time, history : History) : History !{}
-    equations
-        nested : restrict(s, restrict(t, h)) = restrict(earlier(s, t), h)
 
 #! Lists of events, cut to the events available by a time, in order.
 export module EventPrefix(K : Clock, V : Payload) : HistoryCut

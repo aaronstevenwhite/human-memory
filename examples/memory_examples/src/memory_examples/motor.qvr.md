@@ -307,17 +307,8 @@ define prior() : Real[Fin 64] !{} =
 
 # The law that recursive enumeration in exact rationals gives in
 # human-memory-notes/derivations/franchise.py.
-define enumerated_prior() : Real[Fin 64] !{} =
-    let law : Real[Fin 64] = [0.4, 0.06666666666666667, 0.028888888888888888, 0.0044444444444444444, 0.0, 0.1037037037037037, 0.007407407407407408, 0.0, 0.0, 0.007407407407407408, 0.044444444444444446, 0.003703703703703704, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2740740740740741, 0.018518518518518517, 0.003703703703703704, 0.0, 0.0049382716049382715, 0.02962962962962963, 0.0024691358024691358, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    return law
-
-define prior_deviation() : Real !{} =
-    let law <- prior()
-    let expected <- enumerated_prior()
-    return max(abs(law - expected))
-
 test "the franchise prior over all 64 sequences against recursive enumeration of every seating" [numbers=float64] =
-    expect prior_deviation() == 0.0 within 1e-12
+    expect prior() == [0.4, 0.06666666666666667, 0.028888888888888888, 0.0044444444444444444, 0.0, 0.1037037037037037, 0.007407407407407408, 0.0, 0.0, 0.007407407407407408, 0.044444444444444446, 0.003703703703703704, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2740740740740741, 0.018518518518518517, 0.003703703703703704, 0.0, 0.0049382716049382715, 0.02962962962962963, 0.0024691358024691358, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] within 1e-12
 ```
 
 The full inference of Heald et al. also learns the continuous dynamics and the cue and transition probabilities, creates contexts in response to evidence, and uses nested sequential Monte Carlo to integrate over feedback that is unavailable to the experimenter. In particular, its motor expression averages weighted states within each particle before averaging over particles. Neither the filter with fixed parameters nor the franchise update thus recovers the fitted motor trajectories, the likelihood, or the latent contextual statistics of the full model ([Heald et al., 2021, SI Eqs. S5–S10 and S37, §§2.7–2.9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).

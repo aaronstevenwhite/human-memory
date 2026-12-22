@@ -116,6 +116,15 @@ define reports_nest(s : Real, t : Real) : Bool !{} =
     let k <- D.length[C.Event[Real, Int]](once)
     return a == b && m == k
 
+# Whether two cuts of a signal keep the signal of one cut at the earlier time.
+define signals_nest(s : Real, t : Real, duration : Real) : Bool !{} =
+    let signal : Signal = {rate = 3.0, duration = duration}
+    let inner <- Signals.restrict(t, signal)
+    let twice <- Signals.restrict(s, inner)
+    let at <- Signals.earlier(s, t)
+    let once <- Signals.restrict(at, signal)
+    return twice.duration == once.duration && twice.rate == once.rate
+
 define signal_cuts() : Bool !{} =
     let signal : Signal = {rate = 3.0, duration = 2.0}
     let early <- Signals.restrict(0.5, signal)
@@ -233,6 +242,9 @@ test "repeated cuts retain the earlier history in both representations" =
 
 property "two cuts of the reports keep the reports of one cut at the earlier time" forall (s : Real in [0, 1, 3/2, 2, 3], t : Real in [0, 1, 3/2, 2, 3]) =
     expect reports_nest(s, t)
+
+property "two cuts of the signal keep the signal of one cut at the earlier time" forall (s : Real in [0, 1/2, 1, 2, 3], t : Real in [0, 1/2, 1, 2, 3], duration : Real in [1/2, 2, 5]) =
+    expect signals_nest(s, t, duration)
 
 test "gaze changes the next frame and the expected elapsed time" [numbers=float64] =
     expect expected_report()
