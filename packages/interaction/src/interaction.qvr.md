@@ -26,7 +26,7 @@ There are two kinds of instance, because a model with finitely many states and a
    with $T$ the choice of the task. A record of `Run(P)` is a string of response symbols, and one that no path of the join spells has weight exactly zero.
 2. A model whose state is continuous, such as a matrix of traces or the states of motor processes, or whose inputs arrive at real times, is a program. Its discrete responses are drawn with `marginalize` where they are summed out and observed where a record gives them, and its continuous state is carried by a scan. The probability of a record is the program's weight, and the model's module implements `Recorded` with it.
 
-The signature `Session` specifies its two relations without live weights, so an instance holds its model's numbers as constants in its arcs. A signature cannot yet leave a relation's weights record abstract, and an instance cannot read its arc weights from a parameter module, so a model with free parameters is stated once for each value of its parameters. The model and the task are given in one signature, since two signatures cannot yet share an alphabet, and the join requires the model's input tape and the task's output tape to be one alphabet.
+The signature `Session` specifies its two relations without live weights. A model with free parameters is a functor over a module that holds them, and its arcs name that module's members as their weights, so that each parameter module gives one session. The model and the task are given in one signature, since two signatures cannot yet share an alphabet, and the join requires the model's input tape and the task's output tape to be one alphabet.
 
 ```qvr
 import std.data as D

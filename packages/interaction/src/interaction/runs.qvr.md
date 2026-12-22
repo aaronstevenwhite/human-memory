@@ -17,16 +17,29 @@ A record that the model and the task cannot produce together has probability exa
 
 ## The attempts task
 
-A person attempts an item until they succeed. An attempt succeeds with probability $1/4$. The task offers an attempt at the start and after each failure, and once the person has succeeded it offers an idle input, to which the model responds with `nothing`. The model has one state and answers each input independently of the earlier ones; the task has two states, `open` and `closed`.
+A person attempts an item until they succeed. An attempt succeeds with a probability $p$, which `Attempts(Q)` reads from a module `Q : AttemptRate`, and `Quarter` sets $p = 1/4$. The task offers an attempt at the start and after each failure, and once the person has succeeded it offers an idle input, to which the model responds with `nothing`. The model has one state and answers each input independently of the earlier ones; the task has two states, `open` and `closed`.
 
-The following block declares the session and its run.
+The following block declares the rate, the session and its run at $p = 1/4$.
 
 ```qvr
 import interaction as K
 import std.data as D
 
-#! The attempts task with a model that succeeds with probability 1/4.
-export module Attempts : K.Session
+#! The probability that an attempt succeeds.
+export signature AttemptRate
+    define success() : Real !{}
+
+#! The two outcomes of an attempt at a rate.
+export module Outcomes(Q : AttemptRate)
+    export define success() : Real !{} =
+        Q.success()
+    export define failure() : Real !{} =
+        let p <- Q.success()
+        return 1.0 - p
+
+#! The attempts task with a model whose attempts succeed at the rate of `Q`.
+export module Attempts(Q : AttemptRate) : K.Session
+    module Odds = Outcomes(Q)
     export object Input : {offer, idle}
     export object Response : {failure, success, nothing}
 
@@ -35,8 +48,8 @@ export module Attempts : K.Session
         output Response
         state ready
         initial ready [weight=1.0]
-        arc ready -> ready [labels=(offer, failure), weight=0.75]
-        arc ready -> ready [labels=(offer, success), weight=0.25]
+        arc ready -> ready [labels=(offer, failure), weight=Odds.failure]
+        arc ready -> ready [labels=(offer, success), weight=Odds.success]
         arc ready -> ready [labels=(idle, nothing), weight=1.0]
         final ready [weight=1.0]
 
@@ -51,13 +64,18 @@ export module Attempts : K.Session
         final open [weight=1.0]
         final closed [weight=1.0]
 
-#! The attempts task's records and their probabilities.
-export module AttemptRuns = K.Run(Attempts)
+#! Attempts that succeed with probability 1/4.
+export module Quarter : AttemptRate
+    export define success() : Real !{} =
+        return 0.25
+
+#! The attempts task's records and their probabilities at that rate.
+export module AttemptRuns = K.Run(Attempts(Quarter))
 ```
 
 ## Examples
 
-With a horizon of three, the task ends on the first attempt with probability $1/4$, on the second with $\frac34 \cdot \frac14 = 3/16$, and on the third with $(\frac34)^2 \cdot \frac14 = 9/64$, the geometric law of the first success. The remaining $(\frac34)^3 = 27/64$ is the truncated record of three failures, after which the task would offer a fourth attempt. The four records have total probability one. A success followed by a failure, a failure followed by `nothing`, and a success followed by two failures cannot occur, and each has probability zero.
+With a horizon of three, the task ends on the first attempt with probability $1/4$, on the second with $\frac34 \cdot \frac14 = 3/16$, and on the third with $(\frac34)^2 \cdot \frac14 = 9/64$, the geometric law of the first success. The remaining $(\frac34)^3 = 27/64$ is the truncated record of three failures, after which the task would offer a fourth attempt. The four records have total probability one. At $p = 1/2$ the same records have probabilities $1/2$, $1/4$ and, for three failures, $1/8$. A success followed by a failure, a failure followed by `nothing`, and a success followed by two failures cannot occur, and each has probability zero.
 
 ```qvr
 module Records = K.Mass(AttemptRuns)
@@ -77,6 +95,18 @@ test "the first success falls at a geometric position" [numbers=float64] =
 test "the rest of the mass is the truncated record, and the records sum to one" [numbers=float64] =
     expect attempts("failure failure failure") == 0.421875 within 1e-15
     expect every_record() == 1.0 within 1e-15
+
+# Attempts that succeed with probability 1/2.
+module Half : AttemptRate
+    export define success() : Real !{} =
+        return 0.5
+
+module HalfRuns = K.Run(Attempts(Half))
+
+test "the rate of the parameter module sets the law of the first success" [numbers=float64] =
+    expect HalfRuns.probability("success nothing nothing") == 0.5 within 1e-15
+    expect HalfRuns.probability("failure success nothing") == 0.25 within 1e-15
+    expect HalfRuns.probability("failure failure failure") == 0.125 within 1e-15
 
 test "a record the task cannot produce has probability zero" [numbers=float64] =
     expect attempts("success failure nothing") == 0.0 within 0
