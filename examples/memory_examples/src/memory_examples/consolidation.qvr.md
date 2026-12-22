@@ -12,8 +12,8 @@ Two states with the same sign can have different switch probabilities, and so st
 For independent Poisson attempt times of rate $r$, with the mixture of attempt signs represented by the transition matrix $P$, the row vector of state probabilities evolves with generator $r(P-I)$. A computation over a finite number of attempts approximates the marginal at a fixed time by the Poisson mixture up to a cutoff $K$, with omitted mass $\Pr[N_r(t)>K]$. Exact integration over attempt times and the map from neural state to behavior remain separate questions ([Fusi et al., 2005, Fig. 2 and Experimental Procedures](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#fusi-et-al-2005)).
 
 ```qvr
+import std.weights as Weights
 import std.strings as S
-import memory_mechanisms.chance as Ch
 
 object Trial : FinSet 1
 
@@ -190,31 +190,34 @@ For a single evaluation, given replay up to the selected lesion time and a fixed
 ```qvr
 object Route : FinSet 3
 
-# Table 1: D_h, C, D_c, S_h(0) and S_c(0).
+# Table 1: the hippocampal decay D_h, the transfer rate C, the cortical
+# decay D_c, and the starting strengths S_h(0) and S_c(0).
+record Simplified {hippocampal_decay : Real, transfer : Real, cortical_decay : Real, hippocampus : Real, cortex : Real}
+
 signature Fit
-    define parameters() : Real[Fin 5] !{}
+    define parameters() : Simplified !{}
 
 module Winocur : Fit
-    export define parameters() : Real[Fin 5] !{} =
-        return [0.25, 0.4, 0.075, 0.9, 0.1]
+    export define parameters() : Simplified !{} =
+        return {hippocampal_decay = 0.25, transfer = 0.4, cortical_decay = 0.075, hippocampus = 0.9, cortex = 0.1}
 
 module KimFanselow : Fit
-    export define parameters() : Real[Fin 5] !{} =
-        return [0.05, 0.04, 0.011, 0.8, 0.03]
+    export define parameters() : Simplified !{} =
+        return {hippocampal_decay = 0.05, transfer = 0.04, cortical_decay = 0.011, hippocampus = 0.8, cortex = 0.03}
 
 # One day of Eqs. 3 and 5: H' = (1 - D_h) H and S' = (1 - D_c - C H) S + C H.
 # A lesioned hippocampus holds no strength.
-define day(w : Real[Fin 5], state : Real[Fin 2], intact : Bool) : Real[Fin 2] !{} =
+define day(w : Simplified, state : Real[Fin 2], intact : Bool) : Real[Fin 2] !{} =
     let h = select(intact, state[0], 0.0)
-    return [(1.0 - w[0]) * h, (1.0 - w[2] - w[1] * h) * state[1] + w[1] * h]
+    return [(1.0 - w.hippocampal_decay) * h, (1.0 - w.cortical_decay - w.transfer * h) * state[1] + w.transfer * h]
 
 # Lesion on day `lesion` (or a sham operation), test ten days later.
 define tested(module F : Fit, lesion : Int, sham : Bool) : Real[Fin 2] !{} =
     let w <- F.parameters()
-    let start = [w[3], w[4]]
+    let start = [w.hippocampus, w.cortex]
     fold(for t : Fin 20. t, start, state -> t -> elapse(w, state, t, lesion, sham))
 
-define elapse(w : Real[Fin 5], state : Real[Fin 2], t : Int, lesion : Int, sham : Bool) : Real[Fin 2] !{} =
+define elapse(w : Simplified, state : Real[Fin 2], t : Int, lesion : Int, sham : Bool) : Real[Fin 2] !{} =
     let next <- day(w, state, sham || t < lesion)
     if t < lesion + 10 then
         return next
@@ -231,8 +234,8 @@ program respond(h : Real, s : Real, guess : Real, correct : Bool) : Trial -> Tri
         observe correct <- Bernoulli(probs=chance)
     return correct
 
-define answered(h : Real, s : Real) : Bool * Real !{} =
-    handle score with Ch.weigh[Bool](0.0) in
+define answered(h : Real, s : Real) : Bool * LogWeight !{} =
+    handle score with Weights.weigh[Bool] in
         respond(h, s, 0.5, true)
 
 define cortex(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
@@ -242,7 +245,7 @@ define cortex(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
 define correct(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
     let state <- tested(F, lesion, sham)
     let run <- answered(state[0], state[1])
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 define days() : Int[Fin 4] !{} =
     return [0, 2, 5, 10]

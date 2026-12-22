@@ -10,10 +10,10 @@ The packages are [literate programs](https://quivers.dev/reference/qvr/literate-
 
 ## Getting started
 
-Use Python 3.14 and Quivers 0.95.0 with its `layers` extra, which is the configuration that the workspace's checks run. To use one package in a project of your own, install Quivers and run `qvr add` with the package's name from the directory that contains your project's `qvr.toml`, as in the following commands.
+Use Python 3.14 and Quivers 0.96.0 with its `layers` extra, which is the configuration that the workspace's checks run. To use one package in a project of your own, install Quivers and run `qvr add` with the package's name from the directory that contains your project's `qvr.toml`, as in the following commands.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.95'
+python -m pip install 'quivers[layers]>=0.96'
 qvr add @aaronstevenwhite.io/memory_mechanisms
 ```
 

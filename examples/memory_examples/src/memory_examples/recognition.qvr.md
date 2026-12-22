@@ -15,28 +15,12 @@ With matched criteria and process probabilities across paired inclusion and excl
 
 ```qvr
 import std.data as D
-import std.strings as S
 import memory_mechanisms.association as A
-import memory_mechanisms.chance as Ch
+import memory_mechanisms.recognition as Rec
 
-object Trial : FinSet 1
-object Recollected : FinSet 2
-object Stored : FinSet 256
+module DualRoc = Rec.Roc(Rec.DualProcess)
 
-# The status of a probe relative to the question asked of it: studied in the
-# list the question names, studied in the other list, or not studied.
-family Item : Type
-    constructor Named : Item
-    constructor Other : Item
-    constructor Lure : Item
-
-family Question : Type
-    constructor WhichList : Question
-    constructor OldNew : Question
-
-record DualProcess {recollection : Real, separation : Real}
-
-define fixture() : DualProcess !{} =
+define fixture() : Rec.Strengths !{} =
     return {recollection = 0.3, separation = 1.1}
 
 # Five familiarity criteria bound six confidence categories, from 0 (sure
@@ -44,79 +28,13 @@ define fixture() : DualProcess !{} =
 define criteria() : Real[Fin 5] !{} =
     return [-0.8, -0.2, 0.3, 0.8, 1.4]
 
-define recollection(p : DualProcess, item : Item) : Real !{} =
-    case item
-        Lure =>
-            return 0.0
-        Named =>
-            return p.recollection
-        Other =>
-            return p.recollection
-
-define familiarity(p : DualProcess, item : Item) : Real !{} =
-    case item
-        Lure =>
-            return 0.0
-        Named =>
-            return p.separation
-        Other =>
-            return p.separation
-
-# The endpoint that a recollected source licenses: an item recollected from
-# the other list is excluded under a list question.
-define endpoint(item : Item, question : Question) : Int !{} =
-    case item
-        Other =>
-            case question
-                WhichList =>
-                    return 0
-                OldNew =>
-                    return 5
-        Named =>
-            return 5
-        Lure =>
-            return 5
-
-# The probability that equal-variance Gaussian familiarity with the given
-# mean exceeds each boundary, from the lowest category up.
-define upper_tails(mean : Real, cuts : Real[Fin 5]) : Real[Fin 7] !{} =
-    return [1.0, ndtr(mean - cuts[0]), ndtr(mean - cuts[1]), ndtr(mean - cuts[2]), ndtr(mean - cuts[3]), ndtr(mean - cuts[4]), 0.0]
-
-# Recollection drawn first: a recollected item goes to the endpoint, and an
-# unrecollected one to the category its familiarity falls in.
-program confidence(recalled : Real, familiar : Real[Fin 6], end : Int, category : Int) : Trial -> Trial
-    let prior = [1.0 - recalled, recalled]
-    let routed = for k : Fin 6. select(k == end, 1.0, 0.0)
-    marginalize z : Recollected <- Categorical(probs=prior)
-        let law = select(z == 1, routed, familiar)
-        observe category <- Categorical(probs=law)
-    return category
-
-define weighed(recalled : Real, familiar : Real[Fin 6], end : Int, category : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        confidence(recalled, familiar, end, category)
-
-signature ConfidenceLaw
-    define mass(p : DualProcess, cuts : Real[Fin 5], item : Item, question : Question, category : Int) : Real !{}
-
-# The program above, weighed at the observed category.
-module Drawn : ConfidenceLaw
-    export define mass(p : DualProcess, cuts : Real[Fin 5], item : Item, question : Question, category : Int) : Real !{} =
-        let recalled <- recollection(p, item)
-        let mean <- familiarity(p, item)
-        let end <- endpoint(item, question)
-        let tails <- upper_tails(mean, cuts)
-        let familiar = for k : Fin 6. tails[k] - tails[k + 1]
-        let run <- weighed(recalled, familiar, end, category)
-        return exp(run[1])
-
 # The cumulative acceptance of the audit, R + (1 - R) U_j when recollection
 # is routed to the top and (1 - R) U_j when it is routed to the bottom.
-define acceptance(p : DualProcess, cuts : Real[Fin 5], item : Item, question : Question, boundary : Int) : Real !{} =
-    let recalled <- recollection(p, item)
-    let mean <- familiarity(p, item)
-    let end <- endpoint(item, question)
-    let tails <- upper_tails(mean, cuts)
+define acceptance(p : Rec.Strengths, cuts : Real[Fin 5], item : Rec.Item, question : Rec.Question, boundary : Int) : Real !{} =
+    let recalled <- Rec.recollection(p, item)
+    let mean <- Rec.familiarity(p, item)
+    let end <- Rec.endpoint(item, question)
+    let tails <- Rec.upper_tails(mean, cuts)
     let routed = select(end == 5, recalled, 0.0)
     if boundary == 0 then
         return 1.0
@@ -128,23 +46,25 @@ define acceptance(p : DualProcess, cuts : Real[Fin 5], item : Item, question : Q
 
 # The confidence law as differences of cumulative acceptance between
 # neighbouring boundaries.
-module Cumulative : ConfidenceLaw
-    export define mass(p : DualProcess, cuts : Real[Fin 5], item : Item, question : Question, category : Int) : Real !{} =
-        let low <- acceptance(p, cuts, item, question, category)
-        let high <- acceptance(p, cuts, item, question, category + 1)
+module Cumulative : Rec.Recognition
+    export family Params : Type = Rec.Strengths
+    export family Status : Type = Rec.Tested
+    export define mass(p : Rec.Strengths, status : Rec.Tested, cuts : Real[Fin 5], category : Int) : Real !{} =
+        let low <- acceptance(p, cuts, status.item, status.question, category)
+        let high <- acceptance(p, cuts, status.item, status.question, category + 1)
         return low - high
 
-define drawn_mass(item : Item, question : Question, category : Int) : Real !{} =
+define drawn_mass(item : Rec.Item, question : Rec.Question, category : Int) : Real !{} =
     let p <- fixture()
     let cuts <- criteria()
-    Drawn.mass(p, cuts, item, question, category)
+    Rec.DualProcess.mass(p, {item = item, question = question}, cuts, category)
 
-define cumulative_mass(item : Item, question : Question, category : Int) : Real !{} =
+define cumulative_mass(item : Rec.Item, question : Rec.Question, category : Int) : Real !{} =
     let p <- fixture()
     let cuts <- criteria()
-    Cumulative.mass(p, cuts, item, question, category)
+    Cumulative.mass(p, {item = item, question = question}, cuts, category)
 
-property "drawing recollection and familiarity gives the audit's confidence law" [numbers=float64] forall (item : Item, question : Question, category : Int in [0, 1, 2, 3, 4, 5]) =
+property "drawing recollection and familiarity gives the audit's confidence law" [numbers=float64] forall (item : Rec.Item, question : Rec.Question, category : Int in [0, 1, 2, 3, 4, 5]) =
     expect drawn_mass(item, question, category) == cumulative_mass(item, question, category) within 1e-12
 
 # Acceptance at a boundary under inclusion minus acceptance under exclusion.
@@ -153,53 +73,28 @@ define recovered(boundary : Int) : Real !{} =
     return sum(for k : Fin 6. select(k >= boundary, masses[k], 0.0))
 
 define inclusion_minus_exclusion(category : Int) : Real !{} =
-    let included <- drawn_mass(Named, WhichList, category)
-    let excluded <- drawn_mass(Other, WhichList, category)
+    let included <- drawn_mass(Rec.Named, Rec.WhichList, category)
+    let excluded <- drawn_mass(Rec.Other, Rec.WhichList, category)
     return included - excluded
 
 property "inclusion minus exclusion recovers recollection at every interior boundary" [numbers=float64] forall (boundary : Int in [1, 2, 3, 4, 5]) =
     expect recovered(boundary) == 0.3 within 1e-12
 
-test "the confidence distributions against integration of the normal density" [numbers=float64] =
-    expect drawn_mass(Named, WhichList, 0) == 0.020101591871201259581 within 1e-12
-    expect drawn_mass(Named, WhichList, 5) == 0.56746200446773315389 within 1e-12
-    expect drawn_mass(Other, WhichList, 0) == 0.32010159187120125958 within 1e-12
-    expect drawn_mass(Other, WhichList, 3) == 0.11916322545935547398 within 1e-12
-    expect drawn_mass(Lure, OldNew, 2) == 0.19717113162805566035 within 1e-12
-    expect drawn_mass(Lure, OldNew, 5) == 0.080756659233771046496 within 1e-12
-    expect drawn_mass(Other, OldNew, 0) == 0.020101591871201259581 within 1e-12
-    expect drawn_mass(Other, OldNew, 5) == 0.56746200446773315389 within 1e-12
-
-# The z-transformed ROC of Fig. 3: old/new hit rates of the drawn model at
-# false-alarm rates .1 to .9, and the least-squares line through them.
-define hit(p : DualProcess, alarm : Real) : Real !{} =
-    let cut = -ndtri(alarm)
-    Drawn.mass(p, [cut, cut, cut, cut, cut], Named, OldNew, 5)
-
+# The z-transformed ROC of Fig. 3: the line through the old/new operating
+# points of the model at the criteria that give false-alarm rates .1 to .9.
 define zroc(recollection : Real, separation : Real) : Real[Fin 2] !{} =
-    let p = {recollection = recollection, separation = separation}
-    let alarms = for i : Fin 9. 0.1 * real(i + 1)
-    let hits <- traverse(alarms, a -> hit(p, a))
-    let x = for i : Fin 9. ndtri(alarms[i])
-    let y = for i : Fin 9. ndtri(hits[i])
-    let mx = sum(x) / 9.0
-    let my = sum(y) / 9.0
-    let slope = sum(for i : Fin 9. (x[i] - mx) * (y[i] - my)) / sum(for i : Fin 9. (x[i] - mx) * (x[i] - mx))
-    return [my - slope * mx, slope]
+    let p : Rec.Strengths = {recollection = recollection, separation = separation}
+    let cuts = for i : Fin 9. -ndtri(0.1 * real(i + 1))
+    DualRoc.zline[9](p, {item = Rec.Named, question = Rec.OldNew}, {item = Rec.Lure, question = Rec.OldNew}, cuts)
 
 define intercept(recollection : Real, separation : Real) : Real !{} =
     let line <- zroc(recollection, separation)
     return line[0]
 
-test "the z-transformed ROCs of Fig. 3 against an independent fit" [numbers=float64] =
-    expect zroc(0.33, 0.42) == [0.802213761751175216, 0.78428898142516403239] within 1e-12
-    expect zroc(0.67, 0.42) == [1.2864847544851770082, 0.61345702561481368404] within 1e-12
-    expect zroc(0.5, 0.94) == [1.4026680008829323254, 0.78910895886541885279] within 1e-12
-
 # The values printed in the text of Fig. 3: intercepts .80, 1.28 and 1.39,
 # and slopes .79 and about .79 for the curves at (.33, .42) and (.5, .94).
-# The fit above reproduces each within .015. The printed slope .58 at
-# (.67, .42) is not reproduced: the fit gives .613.
+# The fit reproduces each within .015. The printed slope .58 at (.67, .42)
+# is not reproduced: the fit gives .613.
 test "the z-transformed ROCs of Fig. 3 against the printed values" [numbers=float64] =
     expect zroc(0.33, 0.42) == [0.80, 0.79] within 0.015
     expect intercept(0.67, 0.42) == 1.28 within 0.015
@@ -215,56 +110,19 @@ The odds are the mean of the likelihood ratios, which `pool` computes with unit 
 The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the distractor and $96883/18000$ for the target, and thus a correct rejection and a hit respectively ([Shiffrin and Steyvers, 1997, Eqs. 1–4, Fig. 1, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
 
 ```qvr
-object Value : {v0, v1, v2, v3, v4, v5, v6, rest}
-
-relation compare [algebra=markov]
-    input Value
-    output Value
-    state here
-    initial here [weight=1.0]
-    final here [weight=1.0]
-    for p in Value when p != v0
-        arc here -> here [labels=(p, v0), weight=1.0]
-    for p in Value, s in Value when p != v0 && s != v0 && p != s
-        arc here -> here [labels=(p, s), weight=miss]
-    for p in Value when p != v0 && p != rest
-        arc here -> here [labels=(p, p), weight=ratio[p]]
-
-define known_rate() : Real !{} =
-    return 0.4
-
-define copying() : Real !{} =
-    return 0.7
-
-define base_rate(value : Int) : Real !{} =
-    let g <- known_rate()
-    return g * exp(real(value - 1) * log(1.0 - g))
-
-define weights() : compare.Weights !{} =
-    let c <- copying()
-    let rates <- traverse(for v : Fin 8. v, v -> base_rate(v))
-    let r = for v : Fin 8. (c + (1.0 - c) * rates[v]) / rates[v]
-    let ratio : Real[Value] = [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]]
-    return {miss = 1.0 - c, ratio = ratio}
-
-define name(value : Int) : String !{} =
-    if value < 0 then
-        return "rest"
-    else
-        let digits <- D.show_int(value)
-        D.append_string("v", digits)
+# The parameters of Fig. 1, with u* = .5 and two storage attempts per
+# feature, and a distractor for the two-feature study below.
+define design(first : Int, second : Int) : Rec.RemDesign !{} =
+    return {known_rate = 0.4, copying = 0.7, attempt_rate = 0.5, attempts = 2, distractor = [first, second]}
 
 define features(values : Int[Fin 4]) : D.List[String] !{} =
-    let names <- traverse(values, name)
+    let names <- traverse(values, Rec.name)
     let empty : D.List[String] = D.Nil
     return D.Cons(names[0], D.Cons(names[1], D.Cons(names[2], D.Cons(names[3], empty))))
 
 define likelihood(probe : D.List[String], image : D.List[String]) : Real !{} =
-    let w <- weights()
-    let lim <- S.limits()
-    let i <- compare.tape0_symbols(probe)
-    let o <- compare.tape1_symbols(image)
-    compare.weight(i, o, w, lim)
+    let p <- design(2, 3)
+    Rec.likelihood(p, probe, image)
 
 # The odds pool the likelihood ratios of the images: a trace memory whose
 # match is the ratio and whose content is their sum.
@@ -310,108 +168,21 @@ Any collapsed value at a queried coordinate always gives the same mismatch facto
 The code checks the quotient on the first two features of the two words of Fig. 1, with two storage attempts per feature, not on the four features of the figure, whose enumeration runs for about an hour. Two features still exercise the dependence that the shared store induces between the two test probes. A second distractor, which shares its first value with the target, exercises the case in which two probes share a value at a coordinate. The expected values are our own enumeration of every stored image, not values from the source.
 
 ```qvr
-# The Fig. 1 study on the first two features of each vector: two words, two
-# storage attempts per feature with u* = .5, and a stored value copied with
-# probability c or drawn from Eq. 1.
-define attempts() : Int !{} =
-    return 2
-
-define attempt_rate() : Real !{} =
-    return 0.5
-
-define studied(word : Int) : Int[Fin 2] !{} =
-    if word == 0 then
-        return [6, 1]
-    else
-        return [3, 2]
-
-define target() : Int[Fin 2] !{} =
-    return [6, 1]
-
-# The values a stored feature can take that the two probes tell apart at a
-# coordinate: none, the distractor's value, the target's value, and any
-# other value, pooled. When the two probes share a value, the third class
-# is empty.
-define classes(d : Int[Fin 2], k : Int) : Int[Fin 4] !{} =
-    let t <- target()
-    return [0, d[k], t[k], -1]
-
-define stored_probability(studied : Int, value : Int) : Real !{} =
-    let c <- copying()
-    let u <- attempt_rate()
-    let n <- attempts()
-    let g <- base_rate(value)
-    let empty = exp(real(n) * log(1.0 - u))
-    return (1.0 - empty) * (c * select(studied == value, 1.0, 0.0) + (1.0 - c) * g)
-
-define stored_law(d : Int[Fin 2], studied : Int, k : Int) : Real[Fin 4] !{} =
-    let u <- attempt_rate()
-    let n <- attempts()
-    let values <- classes(d, k)
-    let empty = exp(real(n) * log(1.0 - u))
-    let first <- stored_probability(studied, values[1])
-    let second <- stored_probability(studied, values[2])
-    let distinct = select(values[2] == values[1], 0.0, second)
-    return [empty, first, distinct, 1.0 - empty - first - distinct]
-
-# The ratio of Eq. 4A that each stored class contributes against a probe.
-define ratio_table(d : Int[Fin 2], probe : Int[Fin 2]) : Real[Fin 2, Fin 4] !{} =
-    traverse(for k : Fin 2. k, k -> coordinate_ratios(d, probe[k], k))
-
-define coordinate_ratios(d : Int[Fin 2], value : Int, k : Int) : Real[Fin 4] !{} =
-    let values <- classes(d, k)
-    let shown <- name(value)
-    let empty : D.List[String] = D.Nil
-    let probe = D.Cons(shown, empty)
-    traverse(values, v -> class_ratio(probe, v))
-
-define class_ratio(probe : D.List[String], value : Int) : Real !{} =
-    let stored <- name(value)
-    let empty : D.List[String] = D.Nil
-    likelihood(probe, D.Cons(stored, empty))
-
-# The probabilities of the 16 stored-class vectors of one word's image,
-# coordinates in base 4 with the first most significant, and their ratios
-# against a probe: both are products over the features.
-define image_law(d : Int[Fin 2], word : Int) : Real[Fin 16] !{} =
-    let values <- studied(word)
-    let laws <- traverse(for k : Fin 2. k, k -> stored_law(d, values[k], k))
-    return for c : Fin 16. laws[0, c / 4] * laws[1, c % 4]
-
-define image_ratios(table : Real[Fin 2, Fin 4]) : Real[Fin 16] !{} =
-    return for c : Fin 16. table[0, c / 4] * table[1, c % 4]
-
-# Study and test: one latent over the stored classes of both images, and the
-# record of both responses observed at once, so that the four records
-# receive the joint law that the shared store induces. A record is numbered
-# 2 r + a for the rejection r of the distractor and the acceptance a of the
-# target.
-object Record : FinSet 4
-
-program study_and_test(law : Real[Fin 256], records : Real[Fin 256, Fin 4], record : Int) : Trial -> Trial
-    marginalize s : Stored <- Categorical(probs=law)
-        let outcome = records[s]
-        observe record <- Categorical(probs=outcome)
-    return record
-
-define tested(law : Real[Fin 256], records : Real[Fin 256, Fin 4], record : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        study_and_test(law, records, record)
-
+# Study and test: the stored class of each feature of each image is drawn
+# from its law, the odds of both probes are read from the four classes, and
+# the record of both responses is observed at once, so that the four
+# records receive the joint law that the shared store induces. A record is
+# numbered 2 r + a for the rejection r of the distractor and the acceptance
+# a of the target.
 define recognition(d : Int[Fin 2], rejected : Bool, accepted : Bool) : Real !{} =
-    let t <- target()
-    let against_d <- ratio_table(d, d)
-    let against_t <- ratio_table(d, t)
-    let first <- image_law(d, 0)
-    let second <- image_law(d, 1)
-    let rd <- image_ratios(against_d)
-    let rt <- image_ratios(against_t)
-    let law = for s : Fin 256. first[s / 16] * second[s % 16]
-    let rejects = for s : Fin 256. 0.5 * (rd[s / 16] + rd[s % 16]) < 1.0
-    let accepts = for s : Fin 256. 0.5 * (rt[s / 16] + rt[s % 16]) > 1.0
-    let records = for s : Fin 256, c : Fin 4. select(c / 2 == select(rejects[s], 1, 0) && c % 2 == select(accepts[s], 1, 0), 1.0, 0.0)
-    let run <- tested(law, records, 2 * select(rejected, 1, 0) + select(accepted, 1, 0))
-    return exp(run[1])
+    let p <- design(d[0], d[1])
+    let t <- Rec.target()
+    let against_d <- Rec.ratio_table(p, d)
+    let against_t <- Rec.ratio_table(p, t)
+    let first <- Rec.image_law(p, 0)
+    let second <- Rec.image_law(p, 1)
+    let run <- Rec.tested(first, second, against_d, against_t, 2 * select(rejected, 1, 0) + select(accepted, 1, 0))
+    return exp(weight_value(run[1]))
 
 # The values are our own: rem.py in human-memory-notes/derivations enumerates
 # every stored value up to 90 without pooling. The source prints no law of

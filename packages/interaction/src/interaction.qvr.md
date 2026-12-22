@@ -31,6 +31,7 @@ The signature `Session` specifies its two relations without live weights, so an 
 ```qvr
 import std.data as D
 import std.strings as S
+import std.weights as Weights
 
 #! The probability of a record of a model in a task.
 export signature Recorded
@@ -83,19 +84,12 @@ Both are marginalizations. In a program, `marginalize` draws the first outcome, 
 
 ## Examples
 
-The tests state both operations as programs and check them. If the first stage is quick with weight 1 and slow with weight 3, and success then has weight 1 against a failure weight of 1 after a quick stage and of 3 after a slow one, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$. With $q = 1/4$ and a fallback of two outcomes with weights 1 and 2, the interruption gives the probabilities $1/4$, $1/4$ and $1/2$; with $q = 1$ the interrupting outcome is certain, and with $q = 0$ it is impossible. `weigh` is the handler that returns a program's log weight with its value. The [package checks](../checks/test_refusals.py) confirm that a program refuses a law with a negative weight or a total of zero.
+The tests state both operations as programs and check them. If the first stage is quick with weight 1 and slow with weight 3, and success then has weight 1 against a failure weight of 1 after a quick stage and of 3 after a slow one, success has probability $\frac14 \cdot \frac12 + \frac34 \cdot \frac14 = \frac{5}{16}$. With $q = 1/4$ and a fallback of two outcomes with weights 1 and 2, the interruption gives the probabilities $1/4$, $1/4$ and $1/2$; with $q = 1$ the interrupting outcome is certain, and with $q = 0$ it is impossible. `std.weights.weigh` is the handler that returns a program's log weight with its value. The [package checks](../checks/test_refusals.py) confirm that a program refuses a law with a negative weight or a total of zero.
 
 ```qvr
 object Trial : FinSet 1
 object Gate : FinSet 2
 object Speed : FinSet 2
-
-#! The value of a program with its total log weight.
-export handler weigh[A : Type] for Score : A -> A * Real with (total : Real) [coverage=total, forwards=none, implementation=authored]
-    return x =>
-        return (x, total)
-    add(w : LogWeight) resumes 1 =>
-        resume() with (total + weight_value(w))
 
 # The first stage is quick (1) with weight 1 and slow (0) with weight 3.
 # Success (1) then has weight 1 against a failure (0) weight of 1 after a
@@ -118,21 +112,21 @@ program interrupted(q : Real, outcome : Int) : Trial -> Trial
         observe outcome <- Categorical(probs=law)
     return outcome
 
-define weigh_sequential(succeeded : Int) : Int * Real !{} =
-    handle score with weigh[Int](0.0) in
+define weigh_sequential(succeeded : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         sequential(succeeded)
 
-define weigh_interrupted(q : Real, outcome : Int) : Int * Real !{} =
-    handle score with weigh[Int](0.0) in
+define weigh_interrupted(q : Real, outcome : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         interrupted(q, outcome)
 
 define sequential_success() : Real !{} =
     let run <- weigh_sequential(1)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 define interruption(q : Real, outcome : Int) : Real !{} =
     let run <- weigh_interrupted(q, outcome)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 test "sequential laws are normalized separately" [numbers=float64] =
     expect sequential_success() == 0.3125 within 1e-15

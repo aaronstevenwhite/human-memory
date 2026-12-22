@@ -35,7 +35,7 @@ The block below defines `encode`, `activation` and `Retrieval`, followed by a te
 
 ```qvr
 import memory_mechanisms.association as A
-import memory_mechanisms.chance as Ch
+import std.weights as Weights
 import memory_mechanisms.choice as C
 
 export define encode[n : Nat, m : Nat](bindings : Real[Fin n, Fin m], profile : Real[Fin n], similarity : Real[Fin m], primacy : Real, retention : Real) : Real[Fin n, Fin m] !{} =
@@ -55,13 +55,13 @@ export module Retrieval(R : C.ChoiceRule)
         observe response <- Categorical(probs=law)
         return response
 
-    define weighed(bindings : Real[Fin 2, Fin 2], cue : Real[Fin 2], output_retention : Real, uncued : Real[Fin 2], background : Real, spread : Real, response : Int) : Int * Real !{} =
-        handle score with Ch.weigh[Int](0.0) in
+    define weighed(bindings : Real[Fin 2, Fin 2], cue : Real[Fin 2], output_retention : Real, uncued : Real[Fin 2], background : Real, spread : Real, response : Int) : Int * LogWeight !{} =
+        handle score with Weights.weigh[Int] in
             respond(bindings, cue, output_retention, uncued, background, spread, response)
 
     export define probability(bindings : Real[Fin 2, Fin 2], cue : Real[Fin 2], output_retention : Real, uncued : Real[Fin 2], background : Real, spread : Real, response : Int) : Real !{} =
         let run <- weighed(bindings, cue, output_retention, uncued, background, spread, response)
-        return exp(run[1])
+        return exp(weight_value(run[1]))
 
 module RatioRetrieval = Retrieval(C.Ratio)
 

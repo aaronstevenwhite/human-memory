@@ -26,76 +26,108 @@ Atkinson and Shiffrin compare serial-position marginals with direct recall from 
 ```qvr
 import std.math as M
 import std.quadrature as Q
-import memory_mechanisms.chance as Ch
+import std.weights as Weights
 import memory_mechanisms.rehearsal as B
 
 object Trial : FinSet 1
 
-# The state of the buffer during a list of at most eight items: row i < 8
-# counts the intervals item i spent in the buffer with j + 1 residents, and
-# row 8 lists the residents, oldest first, with -1 for an empty place.
-define empty_buffer() : Real[Fin 9, Fin 5] !{} =
-    return for i : Fin 9, j : Fin 5. select(i == 8, -1.0, 0.0)
+# The buffer of Experiment 8 after a list of at most eight items: `held` is
+# one for a resident item and zero otherwise, and `time[i, j]` counts the
+# intervals item i spent in the buffer with j + 1 residents. Items enter in
+# order and residents are ranked by age, so the rank of a resident is the
+# number of residents presented before it.
+record Buffer {held : Real[Fin 8], time : Real[Fin 8, Fin 5]}
 
-define occupancy(state : Real[Fin 9, Fin 5]) : Int !{} =
-    return sum(for q : Fin 5. select(state[8, q] >= 0.0, 1, 0))
+# The place, by rank, of the resident that an arrival to the full buffer
+# displaces.
+object Place : FinSet 5
 
-# The rank-weighted displacement of Experiment 4 over the five places,
-# oldest first, for n residents.
-define eviction(delta : Real, r : Int, n : Int) : Real[Fin 5] !{} =
-    let p : B.Ranked.Params = {capacity = r, admission = 1.0, delta = delta}
-    B.Ranked.displacement[5](p, n)
+define empty_buffer() : Buffer !{} =
+    return {held = for i : Fin 8. 0.0, time = for i : Fin 8, j : Fin 5. 0.0}
 
-# Remove the resident in place p and close the gap.
-define remove(state : Real[Fin 9, Fin 5], p : Int) : Real[Fin 9, Fin 5] !{} =
-    return for i : Fin 9, q : Fin 5. select(i == 8, select(q < p, state[8, q], select(q < 4, state[8, min(q + 1, 4)], -1.0)), state[i, q])
+# Item k enters and every resident gains one interval at the new occupancy.
+define enter(buffer : Buffer, k : Int) : Buffer !{} =
+    let admitted = for i : Fin 8. select(i == k, 1.0, buffer.held[i])
+    let n = sum(admitted)
+    let time = for i : Fin 8, j : Fin 5. buffer.time[i, j] + select(real(j + 1) == n, admitted[i], 0.0)
+    let next : Buffer = {held = admitted, time = time}
+    return next
 
-# One interval: every resident gains one interval at the current occupancy.
-define interval(state : Real[Fin 9, Fin 5]) : Real[Fin 9, Fin 5] !{} =
-    let n <- occupancy(state)
-    let present = for i : Fin 9. sum(for q : Fin 5. select(state[8, q] == real(i), 1.0, 0.0))
-    return for i : Fin 9, j : Fin 5. state[i, j] + select(i < 8 && j == n - 1, present[i], 0.0)
-
-# The buffer is drawn in the Chance effect, whose handler resumes once per
-# outcome: each eviction's law depends on the residents that earlier draws
-# left. Event k < d presents item k.
-define event(state : Real[Fin 9, Fin 5], k : Int, d : Int, r : Int, delta : Real) : Real[Fin 9, Fin 5] !{Ch.chance} =
-    let n <- occupancy(state)
-    if k >= d then
-        return state
-    else
-        if n < r then
-            let admitted = for i : Fin 9, q : Fin 5. select(i == 8 && q == n, real(k), state[i, q])
-            interval(admitted)
-        else
-            let law <- eviction(delta, r, n)
-            let place <- Ch.choose[5](law)
-            let reduced <- remove(state, place)
-            let admitted = for i : Fin 9, q : Fin 5. select(i == 8 && q == n - 1, real(k), reduced[i, q])
-            interval(admitted)
-
-define history(d : Int, r : Int, delta : Real) : Real[Fin 9, Fin 5] !{Ch.chance} =
+# The first five items of the list fill the buffer without displacing any.
+define filled(d : Int) : Buffer !{} =
     let start <- empty_buffer()
-    fold(for k : Fin 8. k, start, state -> k -> event(state, k, d, r, delta))
+    fold(for k : Fin 5. k, start, buffer -> k -> opened(buffer, k, d))
 
-# One for each of the eight items that is resident, zero otherwise.
-define residents(state : Real[Fin 9, Fin 5]) : Real[Fin 8] !{} =
-    return for i : Fin 8. sum(for q : Fin 5. select(state[8, q] == real(i), 1.0, 0.0))
+define opened(buffer : Buffer, k : Int, d : Int) : Buffer !{} =
+    if k < d then
+        enter(buffer, k)
+    else
+        return buffer
 
-# A readout of the probability of a correct report of every item, given the
-# history of the buffer; positions past the list read zero.
+# Item k arrives at the full buffer: the resident of rank `place` leaves and
+# item k enters. An arrival past the list leaves the buffer as it is.
+define event(buffer : Buffer, k : Int, d : Int, place : Int) : Buffer !{} =
+    if k < d then
+        let ranks = for i : Fin 8. sum(for q : Fin 8. select(q < i, buffer.held[q], 0.0))
+        let kept = for i : Fin 8. select(buffer.held[i] > 0.0 && ranks[i] == real(place), 0.0, buffer.held[i])
+        let left : Buffer = {held = kept, time = buffer.time}
+        enter(left, k)
+    else
+        return buffer
+
+# The displacement law of arrival k to the full buffer: the rank-weighted
+# law of Experiment 4 over its five places. Past the list the place is
+# never read, and the law puts its mass on the first.
+define displacement(delta : Real, d : Int, k : Int) : Real[Fin 5] !{} =
+    let p : B.Ranked.Params = {capacity = 5, admission = 1.0, delta = delta}
+    let law <- B.Ranked.displacement[5](p, 5)
+    return for q : Fin 5. select(k < d, law[q], select(q == 0, 1.0, 0.0))
+
+# A readout of the probability of a correct report of one item of the list,
+# given the buffer at the probe.
 signature Readout
-    define correct(state : Real[Fin 9, Fin 5], d : Int, seconds : Real) : Real[Fin 8] !{}
+    define correct(buffer : Buffer, d : Int, seconds : Real, item : Int) : Real !{}
 
-# The serial-position curve: one enumeration of the buffer's histories
-# yields the expectation of every item's readout.
-define curve(module M : Readout, d : Int, seconds : Real, r : Int, delta : Real) : Real[Fin 8] !{} =
-    handle Ch.chance with Ch.expectations[8] in
-        recalled(M, d, seconds, r, delta)
+# The probe of one item under a readout. The first five items fill the
+# buffer, and arrivals 5, 6 and 7 find it full, so the program draws the
+# place each of them displaces, applying each arrival to the residents that
+# the earlier ones left, and observes a correct report of the item. The curve is the probability of a correct report of each
+# item, the expectation of its readout over the histories of the buffer.
+module Probed(Model : Readout)
+    program probe(d : Int, seconds : Real, delta : Real, item : Int, correct : Bool) : Trial -> Trial
+        let start <- filled(d)
+        let held = start.held
+        let time = start.time
+        let fifth <- displacement(delta, d, 5)
+        let sixth <- displacement(delta, d, 6)
+        let seventh <- displacement(delta, d, 7)
+        marginalize a : Place <- Categorical(probs=fifth)
+            let after_fifth <- event({held = held, time = time}, 5, d, a)
+            let held_fifth = after_fifth.held
+            let time_fifth = after_fifth.time
+            marginalize b : Place <- Categorical(probs=sixth)
+                let after_sixth <- event({held = held_fifth, time = time_fifth}, 6, d, b)
+                let held_sixth = after_sixth.held
+                let time_sixth = after_sixth.time
+                marginalize c : Place <- Categorical(probs=seventh)
+                    let buffer <- event({held = held_sixth, time = time_sixth}, 7, d, c)
+                    let chance <- Model.correct(buffer, d, seconds, item)
+                    observe correct <- Bernoulli(probs=chance)
+        return correct
 
-define recalled(module M : Readout, d : Int, seconds : Real, r : Int, delta : Real) : Real[Fin 8] !{Ch.chance} =
-    let state <- history(d, r, delta)
-    M.correct(state, d, seconds)
+    define probed(d : Int, seconds : Real, delta : Real, item : Int) : Bool * LogWeight !{} =
+        handle score with Weights.weigh[Bool] in
+            probe(d, seconds, delta, item, true)
+
+    define recalled(d : Int, seconds : Real, delta : Real, item : Int) : Real !{} =
+        if item < d then
+            let run <- probed(d, seconds, delta, item)
+            return exp(weight_value(run[1]))
+        else
+            return 0.0
+
+    export define curve(d : Int, seconds : Real, delta : Real) : Real[Fin 8] !{} =
+        traverse(for i : Fin 8. i, i -> recalled(d, seconds, delta, i))
 
 # Experiment 8, Model I: theta / j of information per interval with j
 # residents, reduced by the proportion tau for each other item of the list;
@@ -103,69 +135,74 @@ define recalled(module M : Readout, d : Int, seconds : Real, r : Int, delta : Re
 # otherwise guessed among four colours. r = 5, delta = .38, theta = 2,
 # tau = .85.
 module Interference : Readout
-    export define correct(state : Real[Fin 9, Fin 5], d : Int, seconds : Real) : Real[Fin 8] !{} =
-        let held <- residents(state)
-        let information = for i : Fin 8. 2.0 * sum(for j : Fin 5. state[i, j] / real(j + 1))
+    export define correct(buffer : Buffer, d : Int, seconds : Real, item : Int) : Real !{} =
+        let held = buffer.held[item]
+        let information = 2.0 * sum(for j : Fin 5. buffer.time[item, j] / real(j + 1))
         let recovered = 1.0 - exp(-information * exp(real(d - 1) * log(0.85)))
-        return for i : Fin 8. select(i < d, held[i] + (1.0 - held[i]) * (recovered[i] + (1.0 - recovered[i]) / 4.0), 0.0)
+        return held + (1.0 - held) * (recovered + (1.0 - recovered) / 4.0)
 
 # The most confident rating under Model I: every card in the buffer, and an
 # absent card with probability 1 - exp(-c1 I tau^(d - 1)), c1 = .66.
 module MostConfident : Readout
-    export define correct(state : Real[Fin 9, Fin 5], d : Int, seconds : Real) : Real[Fin 8] !{} =
-        let held <- residents(state)
-        let information = for i : Fin 8. 2.0 * sum(for j : Fin 5. state[i, j] / real(j + 1))
+    export define correct(buffer : Buffer, d : Int, seconds : Real, item : Int) : Real !{} =
+        let held = buffer.held[item]
+        let information = 2.0 * sum(for j : Fin 5. buffer.time[item, j] / real(j + 1))
         let rated = 1.0 - exp(-0.66 * information * exp(real(d - 1) * log(0.85)))
-        return for i : Fin 8. select(i < d, held[i] + (1.0 - held[i]) * rated[i], 0.0)
+        return held + (1.0 - held) * rated
 
 # Models II and III: a single copy of an item reaches LTS with probability
 # theta / j per interval while none exists.
-define stored(state : Real[Fin 9, Fin 5], theta : Real, k : Int) : Real !{} =
-    return 1.0 - exp(sum(for j : Fin 5. state[k, j] * log(1.0 - theta / real(j + 1))))
+define stored(buffer : Buffer, theta : Real, k : Int) : Real !{} =
+    return 1.0 - exp(sum(for j : Fin 5. buffer.time[k, j] * log(1.0 - theta / real(j + 1))))
 
 define add_copy(law : Real[Fin 9], q : Real) : Real[Fin 9] !{} =
     return for m : Fin 9. law[m] * (1.0 - q) + select(m > 0, law[max(m - 1, 0)] * q, 0.0)
 
 # The law of the number of copies of the other items of the list.
-define other_copies(state : Real[Fin 9, Fin 5], theta : Real, d : Int, item : Int) : Real[Fin 9] !{} =
-    let copies <- traverse(for k : Fin 8. k, k -> stored(state, theta, k))
+define other_copies(buffer : Buffer, theta : Real, d : Int, item : Int) : Real[Fin 9] !{} =
+    let copies <- traverse(for k : Fin 8. k, k -> stored(buffer, theta, k))
     let none = for m : Fin 9. select(m == 0, 1.0, 0.0)
     fold(for k : Fin 8. k, none, law -> k -> add_copy(law, select(k == item || k >= d, 0.0, copies[k])))
 
 # Model II: R = 3 searches with replacement among the copies (the fit's
 # R = 3.15 is not a count); r = 5, delta = .39, theta = .72.
-define searched_copy(state : Real[Fin 9, Fin 5], d : Int, item : Int) : Real !{} =
-    let own <- stored(state, 0.72, item)
-    let law <- other_copies(state, 0.72, d, item)
+define searched_copy(buffer : Buffer, d : Int, item : Int) : Real !{} =
+    let own <- stored(buffer, 0.72, item)
+    let law <- other_copies(buffer, 0.72, d, item)
     return own * sum(for m : Fin 9. law[m] * (1.0 - exp(3.0 * log(1.0 - 1.0 / real(m + 1)))))
 
 module Search : Readout
-    export define correct(state : Real[Fin 9, Fin 5], d : Int, seconds : Real) : Real[Fin 8] !{} =
-        let held <- residents(state)
-        let found <- traverse(for i : Fin 8. i, i -> searched_copy(state, d, i))
-        return for i : Fin 8. select(i < d, held[i] + (1.0 - held[i]) * (found[i] + (1.0 - found[i]) / 4.0), 0.0)
+    export define correct(buffer : Buffer, d : Int, seconds : Real, item : Int) : Real !{} =
+        let held = buffer.held[item]
+        let found <- searched_copy(buffer, d, item)
+        return held + (1.0 - held) * (found + (1.0 - found) / 4.0)
 
 # Model III: each unsuccessful sample disrupts the copy with probability
 # R' = .25; r = 5, delta = .38, theta = .80.
-define disrupted_copy(state : Real[Fin 9, Fin 5], d : Int, item : Int) : Real !{} =
-    let own <- stored(state, 0.8, item)
-    let law <- other_copies(state, 0.8, d, item)
+define disrupted_copy(buffer : Buffer, d : Int, item : Int) : Real !{} =
+    let own <- stored(buffer, 0.8, item)
+    let law <- other_copies(buffer, 0.8, d, item)
     return own * sum(for m : Fin 9. law[m] / (1.0 + real(m) * 0.25))
 
 module Disruption : Readout
-    export define correct(state : Real[Fin 9, Fin 5], d : Int, seconds : Real) : Real[Fin 8] !{} =
-        let held <- residents(state)
-        let found <- traverse(for i : Fin 8. i, i -> disrupted_copy(state, d, i))
-        return for i : Fin 8. select(i < d, held[i] + (1.0 - held[i]) * (found[i] + (1.0 - found[i]) / 4.0), 0.0)
+    export define correct(buffer : Buffer, d : Int, seconds : Real, item : Int) : Real !{} =
+        let held = buffer.held[item]
+        let found <- disrupted_copy(buffer, d, item)
+        return held + (1.0 - held) * (found + (1.0 - found) / 4.0)
+
+module InterferenceCurve = Probed(Interference)
+module ConfidentCurve = Probed(MostConfident)
+module SearchCurve = Probed(Search)
+module DisruptionCurve = Probed(Disruption)
 
 # The expected curves are our own: human-memory-notes/derivations/as_recall.py
 # enumerates every buffer history of Experiment 8 under Models I, I's most
 # confident rating, II and III.
 test "the serial-position curves of Experiment 8 against enumeration of the whole buffer" [numbers=float64] =
-    expect curve(Interference, 8, 2.0, 5, 0.38) == [0.8712916779949835, 0.7924520995471598, 0.7734796629534191, 0.7969068829106077, 0.837409294696559, 0.9049372983146753, 0.9592196546927174, 0.9999999999999996] within 1e-12
-    expect curve(MostConfident, 8, 2.0, 5, 0.38) == [0.7102706204965215, 0.6204664315069323, 0.6255384380517164, 0.6863647058921304, 0.7616136727203601, 0.8642323447458657, 0.9432031543909499, 0.9999999999999996] within 1e-12
-    expect curve(Search, 7, 2.0, 5, 0.39) == [0.795861871524617, 0.7756477128369268, 0.8130683415851434, 0.8605694610973994, 0.9018982297551228, 0.9594305453007088, 1.0000000000000002, 0.0] within 1e-12
-    expect curve(Disruption, 7, 2.0, 5, 0.38) == [0.7901214013720443, 0.7785675793239868, 0.8146338456142979, 0.8595067597117211, 0.8991583546176831, 0.957729804591984, 1.0, 0.0] within 1e-12
+    expect InterferenceCurve.curve(8, 2.0, 0.38) == [0.8712916779949835, 0.7924520995471598, 0.7734796629534191, 0.7969068829106077, 0.837409294696559, 0.9049372983146753, 0.9592196546927174, 0.9999999999999996] within 1e-12
+    expect ConfidentCurve.curve(8, 2.0, 0.38) == [0.7102706204965215, 0.6204664315069323, 0.6255384380517164, 0.6863647058921304, 0.7616136727203601, 0.8642323447458657, 0.9432031543909499, 0.9999999999999996] within 1e-12
+    expect SearchCurve.curve(7, 2.0, 0.39) == [0.795861871524617, 0.7756477128369268, 0.8130683415851434, 0.8605694610973994, 0.9018982297551228, 0.9594305453007088, 1.0000000000000002, 0.0] within 1e-12
+    expect DisruptionCurve.curve(7, 2.0, 0.38) == [0.7901214013720443, 0.7785675793239868, 0.8146338456142979, 0.8595067597117211, 0.8991583546176831, 0.957729804591984, 1.0, 0.0] within 1e-12
 
 # Free recall under Model I (r = 4, theta = .04 per second, R = 34). Every
 # item enters the buffer, and once the buffer is full each arrival evicts a
@@ -306,10 +343,10 @@ program searches(weights : Real[Fin 6], miss : Real[Fin 6], missed : Bool[Fin 34
 define unrecovered(miss : Real[Fin 6]) : Real !{} =
     let u <- strengths()
     let run <- searched(u / sum(u), miss)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
-define searched(weights : Real[Fin 6], miss : Real[Fin 6]) : Real[Fin 6] * Real !{} =
-    handle score with Ch.weigh[Real[Fin 6]](0.0) in
+define searched(weights : Real[Fin 6], miss : Real[Fin 6]) : Real[Fin 6] * LogWeight !{} =
+    handle score with Weights.weigh[Real[Fin 6]] in
         searches(weights, miss, for k : Fin 34. true, for k : Fin 34. k)
 
 define drawn_search(dependent : Bool, item : Int) : Real !{} =
@@ -411,10 +448,10 @@ define reported(report : Int[Fin 6], noise : Real, thresholded : Bool, threshold
 
 define report_weight(report : Int[Fin 6], noise : Real, thresholded : Bool, threshold : Real, recovery : Real) : Real !{} =
     let run <- weighed(report, noise, thresholded, threshold, recovery)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
-define weighed(report : Int[Fin 6], noise : Real, thresholded : Bool, threshold : Real, recovery : Real) : Real[Fin 6] * Real !{} =
-    handle score with Ch.weigh[Real[Fin 6]](0.0) in
+define weighed(report : Int[Fin 6], noise : Real, thresholded : Bool, threshold : Real, recovery : Real) : Real[Fin 6] * LogWeight !{} =
+    handle score with Weights.weigh[Real[Fin 6]] in
         reported(report, noise, thresholded, threshold, recovery)
 
 signature SerialReport

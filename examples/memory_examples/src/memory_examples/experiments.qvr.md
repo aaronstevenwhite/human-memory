@@ -26,9 +26,11 @@ With a horizon of two clamp trials, the record that the experiment stopped on th
 Each experiment is a program whose weight is the probability of its record. In the first, the study trial's mask is summed out by `marginalize`, and both ratings are observed against the one stored trace. In the second, a scan carries the two motor processes through the clamp trials, and the program observes the trial on which the experiment stopped.
 
 ```qvr
+import std.data as D
+import std.weights as Weights
 import memory_mechanisms.choice as C
 import memory_mechanisms.motor as Motor
-import memory_mechanisms.traces as Trace
+import memory_mechanisms.recognition as Rec
 import interaction as I
 
 object Trial : FinSet 1
@@ -36,17 +38,11 @@ object Mask : FinSet 4
 object Probe : FinSet 2
 object Stop : FinSet 3
 
-# The features kept by each of the four equally likely encoding masks.
-define keep(mask : Int) : Bool[Fin 2] !{} =
-    return [mask == 0 || mask == 1, mask == 0 || mask == 2]
-
-# The rating of a probe of the trace stored under a mask.
+# The rating of a probe of the trace stored under one of the four equally
+# likely encoding masks.
 define reported(mask : Int) : Int !{} =
-    let kept <- keep(mask)
-    let trace <- Trace.masked[2]([1.0, 1.0], kept)
-    let memory <- Trace.stored[1, 2]([trace])
-    let echo <- Trace.Minerva.read[2, 2](memory, [1.0, 1.0])
-    C.rating[1](echo.intensity, [0.5])
+    let evidence <- Rec.intensity([1.0, 1.0], [1.0, 1.0], mask)
+    C.rating[1](evidence, [0.5])
 
 define one_hot(report : Int) : Real[Fin 2] !{} =
     return for j : Fin 2. select(int(j) == report, 1.0, 0.0)
@@ -62,19 +58,30 @@ program recognition(responses : Int[Fin 2]) : Trial -> Trial
     let first = responses[0]
     return first
 
-define weigh_recognition(responses : Int[Fin 2]) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
+define weigh_recognition(responses : Int[Fin 2]) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         recognition(responses)
 
-define recorded(first : Int, second : Int) : Real !{} =
-    let run <- weigh_recognition([first, second])
-    return exp(run[1])
+# The model of the first experiment as a source of records: a record is the
+# pair of ratings, and its probability is the program's weight.
+module Recognition : I.Recorded
+    export family Record : Type = Int[Fin 2]
+    export define probability(record : Int[Fin 2]) : Real !{} =
+        let run <- weigh_recognition(record)
+        return exp(weight_value(run[1]))
+
+module RecognitionMass = I.Mass(Recognition)
+
+define every_rating_pair() : Real !{} =
+    let none : D.List[Int[Fin 2]] = D.Nil
+    RecognitionMass.total(D.Cons([0, 0], D.Cons([0, 1], D.Cons([1, 0], D.Cons([1, 1], none)))))
 
 test "joint recognition with a persistent encoding mask" [numbers=float64] =
-    expect recorded(1, 1) == 0.25 within 1e-15
-    expect recorded(1, 0) == 0.0 within 0
-    expect recorded(0, 1) == 0.0 within 0
-    expect recorded(0, 0) == 0.75 within 1e-15
+    expect Recognition.probability([1, 1]) == 0.25 within 1e-15
+    expect Recognition.probability([1, 0]) == 0.0 within 0
+    expect Recognition.probability([0, 1]) == 0.0 within 0
+    expect Recognition.probability([0, 0]) == 0.75 within 1e-15
+    expect every_rating_pair() == 1.0 within 1e-15
 
 # A clamp trial carries the two processes, whether the experiment is still
 # running, and the last compensation; the error is zero whatever the
@@ -106,24 +113,34 @@ program stopping(stopped : Int, law : Real[Fin 3]) : Trial -> Trial
     observe stopped <- Categorical(probs=law)
     return stopped
 
-define weigh_stop(stopped : Int, law : Real[Fin 3]) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
+define weigh_stop(stopped : Int, law : Real[Fin 3]) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         stopping(stopped, law)
 
-define stop_probability(horizon : Int, stopped : Int) : Real !{} =
-    let two <- stop_law[2]()
-    let one <- stop_law[1]()
-    let run <- weigh_stop(stopped, select(horizon == 2, two, one))
-    return exp(run[1])
+# The clamp experiment with a horizon of two trials and of one, each as a
+# source of records: a record is the trial on which the experiment stopped.
+module TwoClamps : I.Recorded
+    export family Record : Type = Int
+    export define probability(stopped : Int) : Real !{} =
+        let law <- stop_law[2]()
+        let run <- weigh_stop(stopped, law)
+        return exp(weight_value(run[1]))
+
+module OneClamp : I.Recorded
+    export family Record : Type = Int
+    export define probability(stopped : Int) : Real !{} =
+        let law <- stop_law[1]()
+        let run <- weigh_stop(stopped, law)
+        return exp(weight_value(run[1]))
 
 test "a response-contingent clamp ends after the rebound is recorded" [numbers=float64] =
     expect compensations() == [0.0, 0.25] within 1e-15
-    expect stop_probability(2, 1) == 1.0 within 0
-    expect stop_probability(2, 0) == 0.0 within 0
+    expect TwoClamps.probability(1) == 1.0 within 0
+    expect TwoClamps.probability(0) == 0.0 within 0
 
 test "a horizon of one trial leaves the experiment running" [numbers=float64] =
-    expect stop_probability(1, 2) == 1.0 within 0
-    expect stop_probability(1, 0) == 0.0 within 0
+    expect OneClamp.probability(2) == 1.0 within 0
+    expect OneClamp.probability(0) == 0.0 within 0
 ```
 
 ## References

@@ -12,6 +12,7 @@ Extend a parent component ending in context $i$ by each choice $j$, multiplying 
 Composition of branches and weighted pooling give the exact motor command and the exact law of belief conditional on the history for this finite filter with fixed parameters, provided that the caller supplies the Gaussian densities and the numeric feedback. Collapsing the context histories can lose the dependence between the mean of a state and its assignment probability ([Heald et al., 2021, Methods Eqs. 3–6, 11–17 and SI Eqs. S14–S18, Algs. 2–3](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
 
 ```qvr
+import std.weights as Weights
 import std.data as D
 import std.statespace as SS
 import memory_mechanisms.association as A
@@ -92,8 +93,8 @@ define fed_contexts() : Real[Fin 8, Fin 2] !{} =
     let h <- histories()
     return for k : Fin 8, t : Fin 2. real(h[k, t])
 
-define feedback_weight(cued : Real[Fin 8], contexts : Real[Fin 8, Fin 2]) : Real[Fin 2] * Real !{} =
-    handle score with Ch.weigh[Real[Fin 2]](0.0) in
+define feedback_weight(cued : Real[Fin 8], contexts : Real[Fin 8, Fin 2]) : Real[Fin 2] * LogWeight !{} =
+    handle score with Weights.weigh[Real[Fin 2]] in
         filtered(cued, contexts, [0.25, 0.3])
 
 # The evidence for the cues and the feedback: the mass of the cues times the
@@ -102,7 +103,7 @@ define evidence() : Real !{} =
     let joint <- cue_joint()
     let contexts <- fed_contexts()
     let run <- feedback_weight(joint / sum(joint), contexts)
-    return sum(joint) * exp(run[1])
+    return sum(joint) * exp(weight_value(run[1]))
 
 # The command on trial 3: each history's predicted mean of its active
 # context, pooled by the history's weight given the cues and the feedback.
@@ -189,10 +190,10 @@ program feedback(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin
 
 define responsibility(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin 2], context : Int, y : Real) : Real !{} =
     let run <- answered(predicted, means, scales, context, y)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
-define answered(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin 2], context : Int, y : Real) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
+define answered(predicted : Real[Fin 2], means : Real[Fin 2], scales : Real[Fin 2], context : Int, y : Real) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         feedback(predicted, means, scales, context, y)
 
 # The responsibilities of the two contexts for the feedback: the program's
@@ -396,8 +397,8 @@ program respond(rates : Real[Fin 2], scale : Real, winner : Int, time : Real, up
     observe time <- Weibull(scale=scale, concentration=2.0) [cens=status, cens_upper=upper]
     return winner
 
-define weighed(rates : Real[Fin 2], scale : Real, winner : Int, time : Real, upper : Real, status : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
+define weighed(rates : Real[Fin 2], scale : Real, winner : Int, time : Real, upper : Real, status : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         respond(rates, scale, winner, time, upper, status)
 
 # Bin b < 4 is the interval (e_b, e_(b+1)]; bin 4 is the survivor mass past
@@ -408,7 +409,7 @@ define joint(cue : Instance, winner : Int, bin : Int) : Real !{} =
     let scale <- fastest(n)
     let e <- edges()
     let run <- weighed(r, scale, winner, e[min(bin, 4)], e[min(bin + 1, 4)], select(bin == 4, 1, 2))
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 # The race itself: the winner's finishing density times the survival of
 # every other clock, integrated over the bin.

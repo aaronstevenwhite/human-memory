@@ -1,9 +1,11 @@
 ---
 title: "Chance and exact laws"
-description: "A finite chance effect whose handlers return the exact expectation of a drawing model by resuming each outcome of positive probability, and a handler that totals the log weight of a program's observations."
+description: "A finite chance effect whose handlers return the exact expectation of a drawing model by resuming each outcome of positive probability."
 ---
 
 ```qvr
+import std.weights as Weights
+
 # The effect states draws whose laws depend on the outcomes of earlier draws,
 # as in the eviction of a rehearsal buffer or the seating of a restaurant
 # franchise. As a program, such a chain is a nest of `marginalize` blocks,
@@ -58,37 +60,28 @@ export define law[n : Nat](weights : Real[Fin n]) : Real[Fin n] !{} =
     let nonnegative = positive_parameter(select(min(weights) >= 0.0, 1.0, 0.0))
     return nonnegative * weights / total
 
-# A draw of an index from nonnegative weights. The entries are considered
-# in order from entry 0. An entry before the last entry of positive weight is
-# taken with its probability given that no earlier entry was, by a flip, and
-# otherwise the next entry is considered; an entry of weight zero is passed
-# over without a flip, and the last entry of positive weight is taken when it
-# is reached. The draw recurs on the entry considered, since a handler of the
-# effect is discharged over calls and branches but not over a fold.
+# A draw of an index from nonnegative weights. The fold carries the current
+# candidate, starting at entry 0. A candidate before the last entry of
+# positive weight is taken with its probability given that no earlier entry
+# was, by a flip, and otherwise the next entry becomes the candidate; an
+# entry of weight zero is passed over without a flip, and the last entry of
+# positive weight is taken when it is reached.
 export define choose[n : Nat](weights : Real[Fin n]) : Int !{chance} =
     let p <- law[n](weights)
     let last = max(for q : Fin n. select(p[q] > 0.0, q, 0))
     let after = for q : Fin n. sum over j : Fin n. select(j > q, p[j], 0.0)
-    considered[n](p, after, 0, last)
+    fold(for q : Fin n. q, 0, candidate -> q -> considered(p[q], after[q], candidate, q, last))
 
-define considered[n : Nat](p : Real[Fin n], after : Real[Fin n], q : Int, last : Int) : Int !{chance} =
-    if q >= last then
-        return last
+define considered(weight : Real, after : Real, candidate : Int, q : Int, last : Int) : Int !{chance} =
+    if candidate != q || q >= last then
+        return candidate
     else
-        if p[q] == 0.0 then
-            considered[n](p, after, q + 1, last)
+        if weight == 0.0 then
+            return q + 1
         else
-            let take <- perform chance.flip(p[q] / (p[q] + after[q]))
-            if take then
-                return q
-            else
-                considered[n](p, after, q + 1, last)
+            let take <- perform chance.flip(weight / (weight + after))
+            return select(take, q, q + 1)
 
-export handler weigh[A : Type] for Score : A -> A * Real with (total : Real) [coverage=total, forwards=none, implementation=authored]
-    return value =>
-        return (value, total)
-    add(w : LogWeight) resumes 1 =>
-        resume() with (total + weight_value(w))
 ```
 
 ## Examples
@@ -168,10 +161,10 @@ program dependent(target : Int) : Trial -> Trial
 
 define program_probability(target : Int) : Real !{} =
     let run <- program_run(target)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
-define program_run(target : Int) : Int * Real !{} =
-    handle score with weigh[Int](0.0) in
+define program_run(target : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         dependent(target)
 
 define effect_probability(target : Int) : Real !{} =
@@ -239,10 +232,10 @@ program flipped(bias : Real, heads : Bool) : Trial -> Trial
 
 define observed_probability(bias : Real, heads : Bool) : Real !{} =
     let run <- weighed(bias, heads)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
-define weighed(bias : Real, heads : Bool) : Bool * Real !{} =
-    handle score with weigh[Bool](0.0) in
+define weighed(bias : Real, heads : Bool) : Bool * LogWeight !{} =
+    handle score with Weights.weigh[Bool] in
         flipped(bias, heads)
 
 # Draws the reviewer can run to see a refusal: weights that are all zero,
@@ -267,7 +260,7 @@ define flipped_at(p : Real) : Real !{chance} =
     let heads <- perform chance.flip(p)
     indicator(heads)
 
-test "weigh totals the log weight of a program's observations" [numbers=float64] =
+test "a program with one latent coin gives the law of its observation" [numbers=float64] =
     expect observed_probability(0.25, true) == 0.375 within 1e-12
     expect observed_probability(0.25, false) == 0.625 within 1e-12
 ```

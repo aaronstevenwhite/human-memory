@@ -6,7 +6,7 @@ description: A step has two possible actions. The probability of the selected ac
 This example computes the probability that a step assigns to one action. A step has two possible actions, recalling an item with weight $3/4$ and omitting it with weight $1/4$. The program draws the action from these weights, and its weight when it observes the recall action is the probability of that action, $3/4$, which the test checks.
 
 ```qvr
-import interaction as I
+import std.weights as Weights
 
 object Trial : FinSet 1
 
@@ -15,13 +15,13 @@ program respond(action : Int) : Trial -> Trial
     observe action <- Categorical(probs=[0.75, 0.25])
     return action
 
-define weighed(action : Int) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
+define weighed(action : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         respond(action)
 
 define probability() : Real !{} =
     let run <- weighed(0)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 test "the selected action has three quarters of the mass" [numbers=float64] =
     expect probability() == 0.75 within 1e-15

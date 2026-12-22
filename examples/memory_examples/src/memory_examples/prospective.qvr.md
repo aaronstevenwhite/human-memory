@@ -13,14 +13,14 @@ Let $C_1$ and $C_2$ be the probabilities of detecting that colors match and that
 
 $$b = \begin{cases} C_1 + (1 - C_1)\, c & \text{match}\\ (1 - C_2)\, c & \text{nonmatch.} \end{cases}$$
 
-The three responses thus have probabilities $q$, $(1 - q)\, b$ and $(1 - q)(1 - b)$, which the program `tree` computes as an [interruption](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) with probability $q$ of a color judgement with the weights $b$ and $1 - b$.
+The three responses thus have probabilities $q$, $(1 - q)\, b$ and $(1 - q)(1 - b)$, which the program `tree` gives as its weight by drawing each branch of the tree and summing it out.
 
 The test gives all twelve probabilities for the four kinds of trial, with $P = 1/2$, $M_1 = M_2 = 3/4$, $g = 0.08$, $C_1 = 0.8$, $C_2 = 0.6$ and $c = 1/2$. For a target trial, for instance, $q = \tfrac12(\tfrac34 + \tfrac14 \cdot 0.08) = 77/200$. The test checks the response law of the tree at this one parameter vector; it does not estimate the parameters or reproduce the fit that the study reports.
 
 ```qvr
+import std.weights as Weights
 import std.math as M
 import interaction as I
-import memory_mechanisms.chance as Ch
 
 object Trial : FinSet 1
 object Gate : FinSet 2
@@ -46,34 +46,64 @@ define position(answer : Answer) : Int !{} =
             let unmatched = 2
             return unmatched
 
-# The prospective response interrupts the color judgement with probability
-# q; otherwise the color report is a match with probability b.
-program tree(q : Real, b : Real, outcome : Int) : Trial -> Trial
-    let gate = [1.0 - q, q]
-    let judged = [0.0, b, 1.0 - b]
-    let interruption = [1.0, 0.0, 0.0]
-    marginalize stopped : Gate <- Categorical(probs=gate)
-        let law = select(stopped == 1, interruption, judged)
-        observe outcome <- Categorical(probs=law)
+# The tree as a program: each branch of the processing tree is a latent
+# event, drawn and summed out in turn, and the response is the leaf that the
+# drawn branches reach. A prepared person makes the prospective response on
+# a target whose status is detected, or on an item whose status is not
+# detected and is guessed to be a target; otherwise the response is the
+# color report, the detected match or nonmatch or else a guess of "match".
+# Whether the drawn branches reach the prospective response, and whether
+# they report a color match.
+define intends(ready : Int, known : Int, guessing : Int, target : Bool) : Bool !{} =
+    let reached = ready == 1 && ((known == 1 && target) || (known == 0 && guessing == 1))
+    return reached
+
+define says_match(seen : Int, guessed_match : Int, matches : Bool) : Bool !{} =
+    let reported = (seen == 1 && matches) || (seen == 0 && guessed_match == 1)
+    return reported
+
+program tree(p : Real, m : Real, g : Real, c : Real, guess : Real, target : Bool, matches : Bool, outcome : Int) : Trial -> Trial
+    let prepared = [1.0 - p, p]
+    let detected_status = [1.0 - m, m]
+    let guessed = [1.0 - g, g]
+    let detected = [1.0 - c, c]
+    let said = [1.0 - guess, guess]
+    marginalize ready : Gate <- Categorical(probs=prepared)
+        marginalize known : Gate <- Categorical(probs=detected_status)
+            marginalize guessing : Gate <- Categorical(probs=guessed)
+                marginalize seen : Gate <- Categorical(probs=detected)
+                    marginalize match_guess : Gate <- Categorical(probs=said)
+                        let made <- intends(ready, known, guessing, target)
+                        let reported <- says_match(seen, match_guess, matches)
+                        let leaf = select(made, 0, select(reported, 1, 2))
+                        let law = for r : Fin 3. select(int(r) == leaf, 1.0, 0.0)
+                        observe outcome <- Categorical(probs=law)
     return outcome
 
-define weigh_tree(q : Real, b : Real, outcome : Int) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
-        tree(q, b, outcome)
+define weigh_tree(params : Parameters, target : Bool, matches : Bool, outcome : Int) : Int * LogWeight !{} =
+    let m = select(target, params.target_detection, params.nontarget_detection)
+    let c = select(matches, params.match_detection, params.nonmatch_detection)
+    handle score with Weights.weigh[Int] in
+        tree(params.preparation, m, params.target_guess, c, params.match_guess, target, matches, outcome)
 
 define responses(params : Parameters, target : Bool, color_matches : Bool, response : Answer) : Real !{} =
-    let judged_target = select(target, params.target_detection, 0.0)
-    let uncertain = 1.0 - select(target, params.target_detection, params.nontarget_detection)
-    let intention = params.preparation * (judged_target + uncertain * params.target_guess)
-    let detected = select(color_matches, params.match_detection, params.nonmatch_detection)
-    let match_report = select(color_matches, detected, 0.0) + (1.0 - detected) * params.match_guess
     let outcome <- position(response)
-    let run <- weigh_tree(intention, match_report, outcome)
-    return exp(run[1])
+    let run <- weigh_tree(params, target, color_matches, outcome)
+    return exp(weight_value(run[1]))
+
+# A record of one trial: the kind of trial and the response to it.
+record Cell {target : Bool, matches : Bool, response : Answer}
+
+# The tree at the parameters of the example as a source of records.
+module Example : I.Recorded
+    export family Record : Type = Cell
+    export define probability(cell : Cell) : Real !{} =
+        let params : Parameters = {preparation = 0.5, target_detection = 0.75, nontarget_detection = 0.75, target_guess = 0.08, match_detection = 0.8, nonmatch_detection = 0.6, match_guess = 0.5}
+        responses(params, cell.target, cell.matches, cell.response)
 
 define fixture(target : Bool, matches : Bool, response : Answer) : Real !{} =
-    let params : Parameters = {preparation = 0.5, target_detection = 0.75, nontarget_detection = 0.75, target_guess = 0.08, match_detection = 0.8, nonmatch_detection = 0.6, match_guess = 0.5}
-    responses(params, target, matches, response)
+    let cell : Cell = {target = target, matches = matches, response = response}
+    Example.probability(cell)
 
 test "the four prospective-memory trial cells preserve the complete response law" [numbers=float64] =
     expect fixture(true, true, Intention) == 77.0 / 200.0 within 1e-15
@@ -111,29 +141,37 @@ The multinomial processing tree (MPT) of Horn et al. shares the preparation and 
 For the constrained fit, set $M_1=M_2$ and the two guessing rates to the values that the study uses. This preserves the three coded cells for each input type, including those of Experiments 2A and 2B after the projection onto coded categories. A difference in response instructions can also affect timing and whether two responses occur, and these observables cannot be recovered from the three-way projection ([Horn et al., 2011, Fig. 1 and appendix](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#horn-et-al-2011); [Blondelle et al., 2024](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#blondelle-et-al-2024)).
 
 ```qvr
-# The probability of the intention response on a target or nontarget, and of
-# a Yes color report on a match or nonmatch.
-define intended(p : Real, m1 : Real, m2 : Real, g : Real, target : Bool) : Real !{} =
-    return p * select(target, m1 + (1.0 - m1) * g, (1.0 - m2) * g)
-
-define reported(c1 : Real, c2 : Real, c : Real, matches : Bool) : Real !{} =
-    return select(matches, c1 + (1.0 - c1) * c, (1.0 - c2) * c)
-
-# Experiment 4: an ordered record of the intention and the color response.
-program both(h : Real, y : Real, intention : Bool, yes : Bool) : Trial -> Trial
-    observe intention <- Bernoulli(probs=h)
-    observe yes <- Bernoulli(probs=y)
+# Experiment 4: the same tree, with the color response made on every trial.
+# The program draws the branches and observes the ordered record of the
+# intention (1 when made) and the color response (1 for a match report).
+program both(p : Real, m : Real, g : Real, c : Real, guess : Real, target : Bool, matches : Bool, intention : Int, yes : Int) : Trial -> Trial
+    let prepared = [1.0 - p, p]
+    let detected_status = [1.0 - m, m]
+    let guessed = [1.0 - g, g]
+    let detected = [1.0 - c, c]
+    let said = [1.0 - guess, guess]
+    marginalize ready : Gate <- Categorical(probs=prepared)
+        marginalize known : Gate <- Categorical(probs=detected_status)
+            marginalize guessing : Gate <- Categorical(probs=guessed)
+                let made <- intends(ready, known, guessing, target)
+                let made_law = for r : Fin 2. select(int(r) == select(made, 1, 0), 1.0, 0.0)
+                observe intention <- Categorical(probs=made_law)
+                marginalize seen : Gate <- Categorical(probs=detected)
+                    marginalize match_guess : Gate <- Categorical(probs=said)
+                        let reported <- says_match(seen, match_guess, matches)
+                        let report_law = for r : Fin 2. select(int(r) == select(reported, 1, 0), 1.0, 0.0)
+                        observe yes <- Categorical(probs=report_law)
     return intention
 
-define both_run(h : Real, y : Real, intention : Bool, yes : Bool) : Bool * Real !{} =
-    handle score with Ch.weigh[Bool](0.0) in
-        both(h, y, intention, yes)
+define both_run(params : Parameters, target : Bool, matches : Bool, intention : Bool, yes : Bool) : Int * LogWeight !{} =
+    let m = select(target, params.target_detection, params.nontarget_detection)
+    let c = select(matches, params.match_detection, params.nonmatch_detection)
+    handle score with Weights.weigh[Int] in
+        both(params.preparation, m, params.target_guess, c, params.match_guess, target, matches, select(intention, 1, 0), select(yes, 1, 0))
 
 define record_mass(params : Parameters, target : Bool, matches : Bool, intention : Bool, yes : Bool) : Real !{} =
-    let h <- intended(params.preparation, params.target_detection, params.nontarget_detection, params.target_guess, target)
-    let y <- reported(params.match_detection, params.nonmatch_detection, params.match_guess, matches)
-    let run <- both_run(h, y, intention, yes)
-    return exp(run[1])
+    let run <- both_run(params, target, matches, intention, yes)
+    return exp(weight_value(run[1]))
 
 # The three-category law pools the two cells of the intention branch.
 define pooled(params : Parameters, target : Bool, matches : Bool, response : Answer) : Real !{} =

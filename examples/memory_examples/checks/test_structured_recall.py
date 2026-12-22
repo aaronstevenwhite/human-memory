@@ -5,8 +5,7 @@ from pathlib import Path
 import torch
 
 from quivers.dsl import load
-from quivers.qiec.execution import run_named
-from quivers.structural.runtime import FiniteDecoderSupport, structural_runtime_configuration
+from quivers.structural.runtime import FiniteDecoderSupport
 from quivers.structural.signature import Term
 
 
@@ -43,8 +42,7 @@ def check_recall(path: Path) -> None:
     code = encoder(order)
     torch.testing.assert_close(code - encoder(reversal), encoder(second) - encoder(first))
 
-    runtime = structural_runtime_configuration(program.qiec, program)
-    law = run_named(program.qiec, "Decode.law", (code,), runtime=runtime).value
+    law = program.run("Decode.law", code).value
     points_and_masses = tuple(law.weighted_support())
     assert len(points_and_masses) == 7
     joint = torch.stack([mass for _, mass in points_and_masses])
@@ -52,10 +50,10 @@ def check_recall(path: Path) -> None:
     torch.testing.assert_close(joint.exp().sum(), code.new_ones(()))
 
     cue = points_and_masses[0][0]
-    cue_code = run_named(program.qiec, "Encode", (cue,), runtime=runtime).value
-    cue_law = run_named(program.qiec, "Decode.law", (cue_code,), runtime=runtime).value
+    cue_code = program.run("Encode", cue).value
+    cue_law = program.run("Decode.law", cue_code).value
     for response, expected_mass in cue_law.weighted_support():
-        mass = run_named(program.qiec, "score", (cue, response), runtime=runtime).value
+        mass = program.run("score", cue, response).value
         torch.testing.assert_close(mass, expected_mass)
 
     omitted = Term(op="Omission", args=())

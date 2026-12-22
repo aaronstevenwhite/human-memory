@@ -22,11 +22,11 @@ Conditional on the schedule of reinforcements and trials, branching on the outco
 Experiment 4 requires a buffer ordered by recency. In the overt regime, every item is admitted, and the resident of rank $k$ from oldest to newest is evicted with probability $\delta(1-\delta)^{k-1}/[1-(1-\delta)^r]$. The covert regime uses the admission probability $\alpha$ and the uniform limit of that law as $\delta\to0$. The chapter leaves implicit how ranks are kept when a cue already in the buffer has its pairing replaced, and so a translation must adopt the same convention as its comparison when conditioning on later evictions that depend on rank ([Atkinson and Shiffrin, 1968, §§IV.C–D, Figs. 11–20](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#atkinson-and-shiffrin-1968)).
 
 ```qvr
+import std.weights as Weights
 import std.data as D
 import std.math as M
 import std.quadrature as Q
 import std.strings as S
-import memory_mechanisms.chance as Ch
 import memory_mechanisms.choice as C
 import memory_mechanisms.rehearsal as B
 
@@ -37,7 +37,6 @@ object Cell : FinSet 10
 object Cue : {T, a, b, c, d, e}
 object Event : {study, trial, T, a, b, c, d, e}
 object Mark : {admitted, absent, held, evicted, out}
-object Cue8 : {T, a, b, c, d, e, f, g}
 object Repeat : {study, trial, restudy, known}
 
 # A buffer of two cues, oldest first. T is the cue of the tested pairing,
@@ -96,99 +95,83 @@ relation pairs [algebra=markov]
     for x in Cue, y in Cue, z in Cue when x != y && z != T && z != x && z != y && x != T && y != T
         arc post[x, y] -> post[x, z] [labels=(z, out), weight=enter1]
 
-# A buffer of three cues, oldest first, for Experiment 4.
-relation triples [algebra=markov]
-    input Event
-    output Mark
-    state pre[x : Cue, y : Cue, w : Cue], post[x : Cue, y : Cue, w : Cue]
-    for x in Cue, y in Cue, w in Cue when x != y && x != w && y != w
-        initial pre[x, y, w] [weight=start]
-        final post[x, y, w] [weight=1.0]
-    for x in Cue, y in Cue, w in Cue when x != y && x != w && y != w && (x == T || y == T || w == T)
-        arc pre[x, y, w] -> post[x, y, w] [labels=(study, admitted), weight=1.0]
-    for x in Cue, y in Cue, w in Cue when x != y && x != w && y != w && x != T && y != T && w != T
-        arc pre[x, y, w] -> post[x, y, w] [labels=(study, absent), weight=skip]
-        arc pre[x, y, w] -> post[y, w, T] [labels=(study, admitted), weight=enter0]
-        arc pre[x, y, w] -> post[x, w, T] [labels=(study, admitted), weight=enter1]
-        arc pre[x, y, w] -> post[x, y, T] [labels=(study, admitted), weight=enter2]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && (z == x || z == y || z == w) && (x == T || y == T || w == T)
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, held), weight=hit]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && (z == x || z == y || z == w) && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, out), weight=hit]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || y == T || w == T)
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, held), weight=miss]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, out), weight=miss]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x == T
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, evicted), weight=miss0]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (y == T || w == T)
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, held), weight=miss0]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, out), weight=miss0]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && y == T
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, evicted), weight=miss1]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || w == T)
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, held), weight=miss1]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, out), weight=miss1]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && w == T
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, evicted), weight=miss2]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || y == T)
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, held), weight=miss2]
-    for x in Cue, y in Cue, w in Cue, z in Cue when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, out), weight=miss2]
+# A buffer of three places, oldest first, over the tested cue T and the
+# other cues of an experiment, which the functor's argument supplies. A
+# state names where T is: `none` holds three other cues, and `first`,
+# `second` and `third` hold T in that place with the two other cues in
+# order; the `before` states are the buffer ahead of the study trial. At a
+# restudy, `known` marks a target just retrieved from LTS, which is not
+# entered; the schedules of Experiment 4 have no restudy.
+signature OtherCues
+    alphabet Other
 
-# Experiment 3: a buffer of three of eight cues. At the restudy, `known`
-# marks a target just retrieved from LTS, which is not entered.
-relation repeats [algebra=markov]
-    input Repeat
-    output Mark
-    state pre[x : Cue8, y : Cue8, w : Cue8], post[x : Cue8, y : Cue8, w : Cue8]
-    for x in Cue8, y in Cue8, w in Cue8 when x != y && x != w && y != w
-        initial pre[x, y, w] [weight=start]
-        final post[x, y, w] [weight=1.0]
-    for x in Cue8, y in Cue8, w in Cue8 when x != y && x != w && y != w && (x == T || y == T || w == T)
-        arc pre[x, y, w] -> post[x, y, w] [labels=(study, admitted), weight=1.0]
-    for x in Cue8, y in Cue8, w in Cue8 when x != y && x != w && y != w && x != T && y != T && w != T
-        arc pre[x, y, w] -> post[x, y, w] [labels=(study, absent), weight=skip]
-        arc pre[x, y, w] -> post[y, w, T] [labels=(study, admitted), weight=enter0]
-        arc pre[x, y, w] -> post[x, w, T] [labels=(study, admitted), weight=enter1]
-        arc pre[x, y, w] -> post[x, y, T] [labels=(study, admitted), weight=enter2]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && (z == x || z == y || z == w) && (x == T || y == T || w == T)
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, held), weight=hit]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && (z == x || z == y || z == w) && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, out), weight=hit]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || y == T || w == T)
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, held), weight=miss]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, w] [labels=(trial, out), weight=miss]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x == T
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, evicted), weight=miss0]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (y == T || w == T)
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, held), weight=miss0]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[y, w, z] [labels=(trial, out), weight=miss0]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && y == T
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, evicted), weight=miss1]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || w == T)
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, held), weight=miss1]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, w, z] [labels=(trial, out), weight=miss1]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && w == T
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, evicted), weight=miss2]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && (x == T || y == T)
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, held), weight=miss2]
-    for x in Cue8, y in Cue8, w in Cue8, z in Cue8 when x != y && x != w && y != w && z != T && z != x && z != y && z != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, z] [labels=(trial, out), weight=miss2]
-    for x in Cue8, y in Cue8, w in Cue8 when x != y && x != w && y != w && (x == T || y == T || w == T)
-        arc post[x, y, w] -> post[x, y, w] [labels=(restudy, admitted), weight=1.0]
-        arc post[x, y, w] -> post[x, y, w] [labels=(known, admitted), weight=1.0]
-    for x in Cue8, y in Cue8, w in Cue8 when x != y && x != w && y != w && x != T && y != T && w != T
-        arc post[x, y, w] -> post[x, y, w] [labels=(restudy, absent), weight=skip]
-        arc post[x, y, w] -> post[y, w, T] [labels=(restudy, admitted), weight=enter0]
-        arc post[x, y, w] -> post[x, w, T] [labels=(restudy, admitted), weight=enter1]
-        arc post[x, y, w] -> post[x, y, T] [labels=(restudy, admitted), weight=enter2]
-        arc post[x, y, w] -> post[x, y, w] [labels=(known, absent), weight=1.0]
+module ThreePlaces(C : OtherCues)
+    export relation buffer [algebra=markov]
+        input Repeat
+        output Mark
+        state before_none[x : C.Other, y : C.Other, w : C.Other], before_first[y : C.Other, w : C.Other], before_second[x : C.Other, w : C.Other], before_third[x : C.Other, y : C.Other], none[x : C.Other, y : C.Other, w : C.Other], first[y : C.Other, w : C.Other], second[x : C.Other, w : C.Other], third[x : C.Other, y : C.Other]
+        for x in C.Other, y in C.Other, w in C.Other when x != y && x != w && y != w
+            initial before_none[x, y, w] [weight=start]
+            final none[x, y, w] [weight=1.0]
+            arc before_none[x, y, w] -> none[x, y, w] [labels=(study, absent), weight=skip]
+            arc before_none[x, y, w] -> third[y, w] [labels=(study, admitted), weight=enter0]
+            arc before_none[x, y, w] -> third[x, w] [labels=(study, admitted), weight=enter1]
+            arc before_none[x, y, w] -> third[x, y] [labels=(study, admitted), weight=enter2]
+            arc none[x, y, w] -> none[x, y, w] [labels=(restudy, absent), weight=skip]
+            arc none[x, y, w] -> third[y, w] [labels=(restudy, admitted), weight=enter0]
+            arc none[x, y, w] -> third[x, w] [labels=(restudy, admitted), weight=enter1]
+            arc none[x, y, w] -> third[x, y] [labels=(restudy, admitted), weight=enter2]
+            arc none[x, y, w] -> none[x, y, w] [labels=(known, absent), weight=1.0]
+        for y in C.Other, w in C.Other when y != w
+            initial before_first[y, w] [weight=start]
+            initial before_second[y, w] [weight=start]
+            initial before_third[y, w] [weight=start]
+            final first[y, w] [weight=1.0]
+            final second[y, w] [weight=1.0]
+            final third[y, w] [weight=1.0]
+            arc before_first[y, w] -> first[y, w] [labels=(study, admitted), weight=1.0]
+            arc before_second[y, w] -> second[y, w] [labels=(study, admitted), weight=1.0]
+            arc before_third[y, w] -> third[y, w] [labels=(study, admitted), weight=1.0]
+            arc first[y, w] -> first[y, w] [labels=(restudy, admitted), weight=1.0]
+            arc second[y, w] -> second[y, w] [labels=(restudy, admitted), weight=1.0]
+            arc third[y, w] -> third[y, w] [labels=(restudy, admitted), weight=1.0]
+            arc first[y, w] -> first[y, w] [labels=(known, admitted), weight=1.0]
+            arc second[y, w] -> second[y, w] [labels=(known, admitted), weight=1.0]
+            arc third[y, w] -> third[y, w] [labels=(known, admitted), weight=1.0]
+        for x in C.Other, y in C.Other, w in C.Other, z in C.Other when x != y && x != w && y != w && (z == x || z == y || z == w)
+            arc none[x, y, w] -> none[x, y, w] [labels=(trial, out), weight=hit]
+        for x in C.Other, y in C.Other, w in C.Other, z in C.Other when x != y && x != w && y != w && z != x && z != y && z != w
+            arc none[x, y, w] -> none[x, y, w] [labels=(trial, out), weight=miss]
+            arc none[x, y, w] -> none[y, w, z] [labels=(trial, out), weight=miss0]
+            arc none[x, y, w] -> none[x, w, z] [labels=(trial, out), weight=miss1]
+            arc none[x, y, w] -> none[x, y, z] [labels=(trial, out), weight=miss2]
+        for y in C.Other, w in C.Other, z in C.Other when y != w && (z == y || z == w)
+            arc first[y, w] -> first[y, w] [labels=(trial, held), weight=hit]
+            arc second[y, w] -> second[y, w] [labels=(trial, held), weight=hit]
+            arc third[y, w] -> third[y, w] [labels=(trial, held), weight=hit]
+        for y in C.Other, w in C.Other, z in C.Other when y != w && z != y && z != w
+            arc first[y, w] -> first[y, w] [labels=(trial, held), weight=miss]
+            arc second[y, w] -> second[y, w] [labels=(trial, held), weight=miss]
+            arc third[y, w] -> third[y, w] [labels=(trial, held), weight=miss]
+            arc first[y, w] -> none[y, w, z] [labels=(trial, evicted), weight=miss0]
+            arc second[y, w] -> first[w, z] [labels=(trial, held), weight=miss0]
+            arc third[y, w] -> second[w, z] [labels=(trial, held), weight=miss0]
+            arc first[y, w] -> first[w, z] [labels=(trial, held), weight=miss1]
+            arc second[y, w] -> none[y, w, z] [labels=(trial, evicted), weight=miss1]
+            arc third[y, w] -> second[y, z] [labels=(trial, held), weight=miss1]
+            arc first[y, w] -> first[y, z] [labels=(trial, held), weight=miss2]
+            arc second[y, w] -> second[y, z] [labels=(trial, held), weight=miss2]
+            arc third[y, w] -> none[y, w, z] [labels=(trial, evicted), weight=miss2]
+
+module SixCues
+    export object Other : {a, b, c, d, e}
+
+module EightCues
+    export object Other : {a, b, c, d, e, f, g}
+
+# Experiment 4 over six cues, and Experiment 3 over eight.
+module SixPlaces = ThreePlaces(SixCues)
+module EightPlaces = ThreePlaces(EightCues)
 
 # All-different stimuli (Experiment 2): only the target's slot matters.
 relation slots [algebra=markov]
@@ -262,19 +245,60 @@ module Mixture : LagCurve
             Covert =>
                 return [p.size / p.cues + (1.0 - p.size / p.cues) * p.alpha, p.alpha * (p.cues - p.size) / (p.size * (p.cues - 1.0))]
 
-# A history of the target: kind 0 was never admitted, kind k in 1..lag was
-# evicted on intervening trial k, and kind lag + 1 is resident at the test.
-define marks(kind : Int, lag : Int) : D.List[String] !{} =
-    if kind == 0 then
-        let outs <- D.replicate(lag, "out")
-        return D.Cons("absent", outs)
+# The fate of the target over `lag` intervening trials: never admitted,
+# evicted on intervening trial j in 1..lag, or resident at the test.
+family Fate : Type = <absent, evicted : Int, resident>
+
+# The fates in the order the sums run through them: index 0 is absent,
+# index j in 1..lag evicted on trial j, and index lag + 1 resident.
+define fate(index : Int, lag : Int) : Fate !{} =
+    if index == 0 then
+        let none : Fate = <absent>
+        return none
     else
-        if kind > lag then
+        if index > lag then
+            let kept : Fate = <resident>
+            return kept
+        else
+            let left : Fate = <evicted = index>
+            return left
+
+define stays(target : Fate) : Bool !{} =
+    case target
+        resident =>
+            let kept = true
+            return kept
+        absent =>
+            let gone = false
+            return gone
+        evicted(j) =>
+            let gone = false
+            return gone
+
+define never_admitted(target : Fate) : Bool !{} =
+    case target
+        absent =>
+            let never = true
+            return never
+        resident =>
+            let entered = false
+            return entered
+        evicted(j) =>
+            let entered = false
+            return entered
+
+# The marks a fate leaves on the output tape of a buffer relation.
+define marks(target : Fate, lag : Int) : D.List[String] !{} =
+    case target
+        absent =>
+            let outs <- D.replicate(lag, "out")
+            return D.Cons("absent", outs)
+        resident =>
             let helds <- D.replicate(lag, "held")
             return D.Cons("admitted", helds)
-        else
-            let helds <- D.replicate(kind - 1, "held")
-            let outs <- D.replicate(lag - kind, "out")
+        evicted(j) =>
+            let helds <- D.replicate(j - 1, "held")
+            let outs <- D.replicate(lag - j, "out")
             let tail <- D.append(helds, D.Cons("evicted", outs))
             return D.Cons("admitted", tail)
 
@@ -288,26 +312,46 @@ define events(lag : Int) : D.List[String] !{} =
 
 # The strength in LTS after a history: an affine update per trial, adding
 # theta while resident and multiplying by tau after the evicting trial.
-define strength(p : Design, start : Real, kind : Int, lag : Int) : Real !{} =
+define strength(p : Design, start : Real, target : Fate, lag : Int) : Real !{} =
     let trials = for t : Fin 8. t
-    fold(trials, start, u -> t -> step(p, u, kind, lag, t))
+    fold(trials, start, u -> t -> step(p, u, target, lag, t))
 
-# Trial t of the history of kind k: the target is out of the buffer after
-# its eviction (and throughout when k = 0), held before the evicting trial
-# or throughout when k > lag, and leaves on the evicting trial itself.
-define step(p : Design, u : Real, kind : Int, lag : Int, trial : Int) : Real !{} =
-    let out = kind == 0 || trial >= kind
-    let held = kind > lag || trial < kind - 1
-    return select(trial >= lag, u, select(out, p.tau * u, select(held, u + p.theta, u)))
+# Trial t of a fate: the target is out of the buffer after its eviction
+# (and throughout when it was never admitted), held before the evicting
+# trial or throughout when resident, and leaves on the evicting trial itself.
+define step(p : Design, u : Real, target : Fate, lag : Int, trial : Int) : Real !{} =
+    case target
+        absent =>
+            return select(trial >= lag, u, p.tau * u)
+        resident =>
+            return select(trial >= lag, u, u + p.theta)
+        evicted(j) =>
+            let out = trial >= j
+            let held = trial < j - 1
+            return select(trial >= lag, u, select(out, p.tau * u, select(held, u + p.theta, u)))
 
-define admitted(p : Design, kind : Int) : Real !{} =
-    return select(kind == 0, 0.0, p.theta)
+define admitted(p : Design, target : Fate) : Real !{} =
+    case target
+        absent =>
+            let none = 0.0
+            return none
+        resident =>
+            return p.theta
+        evicted(j) =>
+            return p.theta
 
-define correct(p : Design, kind : Int, lag : Int) : Real !{} =
-    let start <- admitted(p, kind)
-    let u <- strength(p, start, kind, lag)
+define correct(p : Design, target : Fate, lag : Int) : Real !{} =
+    let start <- admitted(p, target)
+    let u <- strength(p, start, target, lag)
     let g <- guess()
-    return select(kind == lag + 1, 1.0, 1.0 - (1.0 - g) * exp(-u))
+    case target
+        resident =>
+            let sure = 1.0
+            return sure
+        absent =>
+            return 1.0 - (1.0 - g) * exp(-u)
+        evicted(j) =>
+            return 1.0 - (1.0 - g) * exp(-u)
 
 # The displacement laws of the buffer: each of the two residents with
 # probability 1/2 in Experiments 1 and 2, and by rank in Experiment 4, whose
@@ -328,16 +372,16 @@ define ranks(p : Design) : Real[Fin 3] !{} =
         let b : B.Ranked.Params = {capacity = 3, admission = p.alpha, delta = p.delta}
         B.Ranked.displacement[3](b, 3)
 
-define triples_weights(p : Design) : triples.Weights !{} =
+define triples_weights(p : Design) : SixPlaces.buffer.Weights !{} =
     let draw = 1.0 / (p.cues - 1.0)
     let e <- ranks(p)
     return {start = 1.0 / 120.0, skip = 1.0 - p.alpha, enter0 = p.alpha * e[0], enter1 = p.alpha * e[1], enter2 = p.alpha * e[2], hit = draw, miss = draw * (1.0 - p.alpha), miss0 = draw * p.alpha * e[0], miss1 = draw * p.alpha * e[1], miss2 = draw * p.alpha * e[2]}
 
-define history(e : Uniform, kind : Int, lag : Int) : Real !{} =
+define history(e : Uniform, target : Fate, lag : Int) : Real !{} =
     let p <- design(e)
     let lim <- S.limits()
     let said <- events(lag)
-    let heard <- marks(kind, lag)
+    let heard <- marks(target, lag)
     case e
         Repaired =>
             let w <- pairs_weights(p)
@@ -352,9 +396,9 @@ define history(e : Uniform, kind : Int, lag : Int) : Real !{} =
             slots.weight(i, o, w, lim)
         Covert =>
             let w <- triples_weights(p)
-            let i <- triples.tape0_symbols(said)
-            let o <- triples.tape1_symbols(heard)
-            triples.weight(i, o, w, lim)
+            let i <- SixPlaces.buffer.tape0_symbols(said)
+            let o <- SixPlaces.buffer.tape1_symbols(heard)
+            SixPlaces.buffer.weight(i, o, w, lim)
 
 module Buffer : LagCurve
     export define accuracy(e : Uniform, lag : Int) : Real !{} =
@@ -366,8 +410,9 @@ module Buffer : LagCurve
         if kind > lag + 1 then
             return 0.0
         else
-            let weight <- history(e, kind, lag)
-            let c <- correct(p, kind, lag)
+            let target <- fate(kind, lag)
+            let weight <- history(e, target, lag)
+            let c <- correct(p, target, lag)
             return weight * c
 
 define overt_accuracy(lag : Int) : Real !{} =
@@ -375,19 +420,20 @@ define overt_accuracy(lag : Int) : Real !{} =
     let lim <- S.limits()
     let w <- triples_weights(p)
     let said <- events(lag)
-    let i <- triples.tape0_symbols(said)
+    let i <- SixPlaces.buffer.tape0_symbols(said)
     let kinds = for k : Fin 10. k
     let terms <- traverse(kinds, k -> overt_term(p, i, w, lim, k, lag))
     return sum(terms)
 
-define overt_term(p : Design, i : triples.Tape0, w : triples.Weights, lim : S.Limits, kind : Int, lag : Int) : Real !{} =
+define overt_term(p : Design, i : SixPlaces.buffer.Tape0, w : SixPlaces.buffer.Weights, lim : S.Limits, kind : Int, lag : Int) : Real !{} =
     if kind > lag + 1 then
         return 0.0
     else
-        let heard <- marks(kind, lag)
-        let o <- triples.tape1_symbols(heard)
-        let weight <- triples.weight(i, o, w, lim)
-        let c <- correct(p, kind, lag)
+        let target <- fate(kind, lag)
+        let heard <- marks(target, lag)
+        let o <- SixPlaces.buffer.tape1_symbols(heard)
+        let weight <- SixPlaces.buffer.weight(i, o, w, lim)
+        let c <- correct(p, target, lag)
         return weight * c
 
 define all_same(lag : Int) : Real !{} =
@@ -405,10 +451,11 @@ define same_term(p : Design, i : pairs.Tape0, w : pairs.Weights, lim : S.Limits,
     if kind > lag + 1 then
         return 0.0
     else
-        let heard <- marks(kind, lag)
+        let target <- fate(kind, lag)
+        let heard <- marks(target, lag)
         let o <- pairs.tape1_symbols(heard)
         let weight <- pairs.weight(i, o, w, lim)
-        let c <- correct(p, kind, lag)
+        let c <- correct(p, target, lag)
         return weight * c
 
 property "the explicit buffer gives the published mixture over residence times" [numbers=float64] forall (e : Uniform, lag : Int in [1, 2, 3, 4, 5, 6, 7, 8]) =
@@ -444,7 +491,7 @@ test "the overt condition of Experiment 4 against an independent enumeration" [n
 define repeated() : Design !{} =
     return {alpha = 0.65, theta = 1.24, tau = 0.82, size = 3.0, cues = 8.0, delta = 0.0}
 
-define repeats_weights(p : Design) : repeats.Weights !{} =
+define repeats_weights(p : Design) : EightPlaces.buffer.Weights !{} =
     let draw = 1.0 / (p.cues - 1.0)
     return {start = 1.0 / 336.0, skip = 1.0 - p.alpha, enter0 = p.alpha / 3.0, enter1 = p.alpha / 3.0, enter2 = p.alpha / 3.0, hit = draw, miss = draw * (1.0 - p.alpha), miss0 = draw * p.alpha / 3.0, miss1 = draw * p.alpha / 3.0, miss2 = draw * p.alpha / 3.0}
 
@@ -462,14 +509,15 @@ define split_on_first(k1 : Int, first : Int, second : Int, joint : Bool) : Real 
     else
         let p <- repeated()
         let g <- guess()
-        let start <- admitted(p, k1)
-        let u <- strength(p, start, k1, first)
-        let resident = k1 == first + 1
-        let retrieved = select(resident, 0.0, 1.0 - exp(-u))
+        let earlier <- fate(k1, first)
+        let start <- admitted(p, earlier)
+        let u <- strength(p, start, earlier, first)
+        let held <- stays(earlier)
+        let retrieved = select(held, 0.0, 1.0 - exp(-u))
         let guessed = select(joint, g, 1.0)
         let known <- after_restudy(k1, first, second, "known", u)
         let studied <- after_restudy(k1, first, second, "restudy", u)
-        return retrieved * known + (1.0 - retrieved) * select(resident, 1.0, guessed) * studied
+        return retrieved * known + (1.0 - retrieved) * select(held, 1.0, guessed) * studied
 
 define after_restudy(k1 : Int, first : Int, second : Int, mode : String, u : Real) : Real !{} =
     let kinds = for k : Fin 10. k
@@ -486,16 +534,20 @@ define path(k1 : Int, k2 : Int, first : Int, second : Int, mode : String, u : Re
         let before <- schedule("trial", first)
         let after <- D.replicate(second, "trial")
         let said <- D.append(before, D.Cons(mode, after))
-        let early <- marks(k1, first)
-        let late <- marks(k2, second)
+        let earlier <- fate(k1, first)
+        let later <- fate(k2, second)
+        let early <- marks(earlier, first)
+        let late <- marks(later, second)
         let heard <- D.append(early, late)
-        let i <- repeats.tape0_symbols(said)
-        let o <- repeats.tape1_symbols(heard)
-        let weight <- repeats.weight(i, o, w, lim)
-        let restudied = select(k2 == 0, p.tau * u, u + p.theta)
-        let v <- strength(p, restudied, k2, second)
+        let i <- EightPlaces.buffer.tape0_symbols(said)
+        let o <- EightPlaces.buffer.tape1_symbols(heard)
+        let weight <- EightPlaces.buffer.weight(i, o, w, lim)
+        let missed <- never_admitted(later)
+        let restudied = select(missed, p.tau * u, u + p.theta)
+        let v <- strength(p, restudied, later, second)
         let g <- guess()
-        return weight * select(k2 == second + 1, 1.0, 1.0 - (1.0 - g) * exp(-v))
+        let held <- stays(later)
+        return weight * select(held, 1.0, 1.0 - (1.0 - g) * exp(-v))
 
 test "two tests of a repeated pairing in Experiment 3 against an independent enumeration" [numbers=float64] =
     expect second_test(1, 1, false) == 0.87659107274221474 within 1e-12
@@ -563,13 +615,13 @@ program two_component(q : Real, first : Real[Fin 8], second : Real[Fin 8], bin :
         observe bin <- Categorical(probs=law)
     return bin
 
-define weighed(q : Real, first : Real[Fin 8], second : Real[Fin 8], bin : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
+define weighed(q : Real, first : Real[Fin 8], second : Real[Fin 8], bin : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         two_component(q, first, second, bin)
 
 define component_mass(q : Real, first : Real[Fin 8], second : Real[Fin 8], bin : Int) : Real !{} =
     let run <- weighed(q, first, second, bin)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 define uniform() : Real[Fin 8] !{} =
     return for b : Fin 8. 0.125
@@ -687,13 +739,13 @@ define cell_mass(bin : Int) : Real !{} =
     let laws <- traverse(for c : Fin 10. c, c -> cell_law(c))
     let run <- cell_weighed(cells, laws, bin)
     let kept <- probability_below(20.0)
-    return kept * exp(run[1])
+    return kept * exp(weight_value(run[1]))
 
 define cell_law(c : Int) : Real[Fin 8] !{} =
     traverse(for b : Fin 8. b, b -> precise_mass(2.0 * real(c) + 1.0, b))
 
-define cell_weighed(cells : Real[Fin 10], laws : Real[Fin 10, Fin 8], bin : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
+define cell_weighed(cells : Real[Fin 10], laws : Real[Fin 10, Fin 8], bin : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         cell_report(cells, laws, bin)
 
 # The error bound of the audit: each cell's probability times the

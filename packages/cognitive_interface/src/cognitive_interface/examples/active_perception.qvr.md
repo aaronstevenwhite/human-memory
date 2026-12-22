@@ -33,7 +33,7 @@ The first block below defines the two providers, the viewer and seven tests. The
 import std.data as D
 import cognitive_interface as C
 import cognitive_interface.finite as F
-import interaction as I
+import std.weights as Weights
 
 define earlier_time(s : Real, t : Real) : Real !{} =
     return select(s <= t, s, t)
@@ -157,12 +157,12 @@ program look(gaze : Int, delay : Int) : Trial -> Trial
     observe delay <- Categorical(probs=delays)
     return gaze
 
-define weigh_glance(gaze : Int) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
+define weigh_glance(gaze : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         glance(gaze)
 
-define weigh_look(gaze : Int, delay : Int) : Int * Real !{} =
-    handle score with I.weigh[Int](0.0) in
+define weigh_look(gaze : Int, delay : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         look(gaze, delay)
 
 module Viewer : F.TimedModel
@@ -176,10 +176,10 @@ module Viewer : F.TimedModel
     export define probability(inputs : D.List[C.Event[Real, Picture]], viewing : Viewing) : Real !{} =
         if viewing.framed then
             let run <- weigh_look(viewing.gaze, viewing.delay)
-            return exp(run[1])
+            return exp(weight_value(run[1]))
         else
             let run <- weigh_glance(viewing.gaze)
-            return exp(run[1])
+            return exp(weight_value(run[1]))
 
 module TimedViewer = F.Timed(Viewer)
 

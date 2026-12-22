@@ -8,10 +8,10 @@ Most of the published models discussed below are covered only in part. A test in
 
 ## Getting started
 
-Use Quivers >=0.95 with its `layers` extra and Python 3.14 or later. The following commands install Quivers and add the package from the registry; run `qvr add` from the directory that contains the `qvr.toml` of your project.
+Use Quivers >=0.96 with its `layers` extra and Python 3.14 or later. The following commands install Quivers and add the package from the registry; run `qvr add` from the directory that contains the `qvr.toml` of your project.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.95'
+python -m pip install 'quivers[layers]>=0.96'
 qvr add @aaronstevenwhite.io/memory_mechanisms
 ```
 
@@ -89,7 +89,7 @@ The [model audit](src/memory_mechanisms/coverage.qvr.md#primary-model-audit) als
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers 0.95 or later, installed with its `layers` extra. The workspace's `.github/qvr-ci.toml` configures publication under the handle `aaronstevenwhite.io`, and no release yet carries the package name `memory_mechanisms`, so depend on the package by path from a checkout until one does. The [changelog](CHANGELOG.md) gives the instructions for migrating from `human_memory`.
+The manifest gives version 0.1.0 and requires Quivers 0.96 or later, installed with its `layers` extra. The workspace's `.github/qvr-ci.toml` configures publication under the handle `aaronstevenwhite.io`, and no release yet carries the package name `memory_mechanisms`, so depend on the package by path from a checkout until one does. The [changelog](CHANGELOG.md) gives the instructions for migrating from `human_memory`.
 
 ## License
 

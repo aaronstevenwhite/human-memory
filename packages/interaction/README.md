@@ -6,12 +6,12 @@ The package is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package supplies the task machinery only: the model's step and the task's protocol are written by the client. It requires Quivers 0.95 or later with the `layers` extra, on Python 3.14 or later, and depends only on the standard library of Quivers.
+The package supplies the task machinery only: the model's step and the task's protocol are written by the client. It requires Quivers 0.96 or later with the `layers` extra, on Python 3.14 or later, and depends only on the standard library of Quivers.
 
 In a checkout of this workspace, set the `interaction` dependency of your project to the path of this package and run `qvr lock`. To use the registry name instead, run the following commands from the directory that contains your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.95'
+python -m pip install 'quivers[layers]>=0.96'
 qvr add @aaronstevenwhite.io/interaction
 ```
 
@@ -53,7 +53,7 @@ The tests compare probabilities with `exactly`, so they have no numerical tolera
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers 0.95 or later. The workspace's continuous integration checks the package against Quivers 0.95.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/interaction`. See the [changelog](CHANGELOG.md) for the changes in each version.
+The manifest gives version 0.1.0 and requires Quivers 0.96 or later. The workspace's continuous integration checks the package against Quivers 0.96.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/interaction`. See the [changelog](CHANGELOG.md) for the changes in each version.
 
 ## License
 

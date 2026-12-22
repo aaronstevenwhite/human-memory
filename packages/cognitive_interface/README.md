@@ -6,12 +6,12 @@ The package is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package is a bridge between models of cognitive systems: it fixes how times and availability are represented, and each linked model remains responsible for its own claims. It requires Quivers 0.95 or later with the `layers` extra, on Python 3.14 or later, and depends on [`interaction`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/README.md), which computes the probabilities of a model's interaction with a task.
+The package is a bridge between models of cognitive systems: it fixes how times and availability are represented, and each linked model remains responsible for its own claims. It requires Quivers 0.96 or later with the `layers` extra, on Python 3.14 or later, and depends on [`interaction`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/README.md), which computes the probabilities of a model's interaction with a task.
 
 In a checkout of this workspace, set the `cognitive_interface` dependency of your project to the path of this package and run `qvr lock`. To use the registry name instead, run the following commands from the directory that contains your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.95'
+python -m pip install 'quivers[layers]>=0.96'
 qvr add @aaronstevenwhite.io/cognitive_interface
 ```
 
@@ -52,7 +52,7 @@ All of the package's tests are in the example. They compare values with `exactly
 
 ## Versions
 
-The manifest gives version 0.1.0, requires Quivers 0.95 or later and depends on `interaction` 0.1.0. The workspace's continuous integration checks the package against Quivers 0.95.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/cognitive_interface`. See the [changelog](CHANGELOG.md) for the changes in each version.
+The manifest gives version 0.1.0, requires Quivers 0.96 or later and depends on `interaction` 0.1.0. The workspace's continuous integration checks the package against Quivers 0.96.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/cognitive_interface`. See the [changelog](CHANGELOG.md) for the changes in each version.
 
 ## License
 

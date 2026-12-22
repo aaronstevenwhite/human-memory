@@ -50,7 +50,7 @@ Its arguments are the activation, the threshold and the scale, in that order. Th
 The block below defines the rules.
 
 ```qvr
-import memory_mechanisms.chance as Ch
+import std.weights as Weights
 
 instance random : Random
 
@@ -97,13 +97,13 @@ export module Respond(R : ChoiceRule)
         observe response <- Categorical(probs=law)
         return response
 
-    define weighed(strengths : Real[Fin 2], spread : Real, response : Int) : Int * Real !{} =
-        handle score with Ch.weigh[Int](0.0) in
+    define weighed(strengths : Real[Fin 2], spread : Real, response : Int) : Int * LogWeight !{} =
+        handle score with Weights.weigh[Int] in
             respond(strengths, spread, response)
 
     export define probability(strengths : Real[Fin 2], spread : Real, response : Int) : Real !{} =
         let run <- weighed(strengths, spread, response)
-        return exp(run[1])
+        return exp(weight_value(run[1]))
 
 export define threshold_probability(activation : Real, threshold : Real, scale : Real) : Real !{} =
     return sigmoid((activation - threshold) / scale)
@@ -145,13 +145,13 @@ program rated(location : Real, spread : Real, response : Int) : Trial -> Trial
     observe response <- Ordinal(location=location, spread=spread, criteria=criteria)
     return response
 
-define rated_weight(location : Real, spread : Real, response : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
+define rated_weight(location : Real, spread : Real, response : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
         rated(location, spread, response)
 
 define rating_probability(location : Real, spread : Real, response : Int) : Real !{} =
     let run <- rated_weight(location, spread, response)
-    return exp(run[1])
+    return exp(weight_value(run[1]))
 
 define sharp(score : Real) : Real !{} =
     let r <- rating[2](score, [0.0, 1.0])

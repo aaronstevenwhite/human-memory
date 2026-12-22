@@ -21,8 +21,8 @@ At test, each eligible item $j$ has the score $a_j=f_j^\top M^{TF}t$. The choice
 This pair of choices preserves the probabilities of the first output and the contribution of the first transition to the lag curve, under the same analysis and the same rules of eligibility. These early outputs are what Howard and Kahana evaluate. Later recall requires further rules for editing or inhibiting repetitions, and no common clock or stopping law follows from the two draws ([Howard and Kahana, 2002, Eqs. 13–14 and §§4–5](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#howard-and-kahana-2002)).
 
 ```qvr
+import std.weights as Weights
 import memory_mechanisms.association as A
-import memory_mechanisms.chance as Ch
 import memory_mechanisms.context as C
 import memory_mechanisms.choice as R
 
@@ -118,22 +118,24 @@ define second_law(s : Study, k : Int) : Real[Fin 6] !{} =
     let cue <- C.Tcm.drift[14](s.context, input, beta)
     choice(s, cue, for i : Fin 6. select(i == k, 0.0, 1.0))
 
-program opening(first_law : Real[Fin 6], second_laws : Real[Fin 6, Fin 6], first : Int, second : Int) : Trial -> Trial
-    observe first <- Categorical(probs=first_law)
-    let law = second_laws[first]
-    observe second <- Categorical(probs=law)
+# The opening of recall from the studied state: the first output is chosen
+# from the end-of-list context, its retrieved context drives the drift, and
+# the second output is chosen from the drifted context.
+program opening(s : Study, first : Int, second : Int) : Trial -> Trial
+    let one <- first_law(s)
+    observe first <- Categorical(probs=one)
+    let two <- second_law(s, first)
+    observe second <- Categorical(probs=two)
     return second
 
 define opening_weight(module L : ItemToContext, distractors : Int, first : Int, second : Int) : Real !{} =
     let s <- studied(L, distractors)
-    let one <- first_law(s)
-    let two <- traverse(for k : Fin 6. k, k -> second_law(s, k))
-    let run <- weighed(one, two, first, second)
-    return exp(run[1])
+    let run <- weighed(s, first, second)
+    return exp(weight_value(run[1]))
 
-define weighed(one : Real[Fin 6], two : Real[Fin 6, Fin 6], first : Int, second : Int) : Int * Real !{} =
-    handle score with Ch.weigh[Int](0.0) in
-        opening(one, two, first, second)
+define weighed(s : Study, first : Int, second : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        opening(s, first, second)
 
 property "the increment to one column is the projection rule of Eq. 12" [numbers=float64] forall (distractors : Int in [0, 7], first : Int in [0, 2, 5], second : Int in [1, 4]) =
     expect opening_weight(Increment, distractors, first, second) == opening_weight(Projection, distractors, first, second) within 1e-12
