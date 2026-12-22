@@ -28,19 +28,14 @@ The works below are cited in the modules and examples of this package. Each entr
 
 - <a id="abbott-et-al-2015"></a>Abbott, J. T., Austerweil, J. L., & Griffiths, T. L. (2015). Random walks on semantic networks can resemble optimal foraging. *Psychological Review*, 122(3), 558–569. [doi:10.1037/a0038693](https://doi.org/10.1037/a0038693)
   Cited in [`memory_mechanisms.coverage.semantic_memory`](memory_mechanisms/coverage/semantic_memory.qvr.md).
-- <a id="anderson-and-schooler-1991"></a>Anderson, J. R., & Schooler, L. J. (1991). Reflections of the environment in memory. *Psychological Science*, 2(6), 396–408. [doi:10.1111/j.1467-9280.1991.tb00174.x](https://doi.org/10.1111/j.1467-9280.1991.tb00174.x)
-  Cited in [`memory_mechanisms.coverage.forgetting`](memory_mechanisms/coverage/forgetting.qvr.md).
 - <a id="anderson-et-al-2004"></a>Anderson, J. R., Bothell, D., Byrne, M. D., Douglass, S., Lebiere, C., & Qin, Y. (2004). An integrated theory of the mind. *Psychological Review*, 111(4), 1036–1060. [doi:10.1037/0033-295X.111.4.1036](https://doi.org/10.1037/0033-295X.111.4.1036)
   Cited in [`memory_mechanisms.choice`](memory_mechanisms/choice.qvr.md), [`memory_mechanisms.traces`](memory_mechanisms/traces.qvr.md).
 - <a id="atkinson-and-shiffrin-1968"></a>Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421(08)60422-3)
   Cited in [`memory_mechanisms.coverage.short_term_memory`](memory_mechanisms/coverage/short_term_memory.qvr.md), [`memory_mechanisms.coverage.recall`](memory_mechanisms/coverage/recall.qvr.md).
-- <a id="baddeley-and-hitch-1974"></a>Baddeley, A. D., & Hitch, G. J. (1974). Working memory. In G. H. Bower (Ed.), *Psychology of Learning and Motivation* (Vol. 8, pp. 47–89). Academic Press. [doi:10.1016/S0079-7421(08)60452-1](https://doi.org/10.1016/S0079-7421(08)60452-1)
-  Cited in [`memory_mechanisms.coverage.short_term_memory`](memory_mechanisms/coverage/short_term_memory.qvr.md).
 - <a id="blondelle-et-al-2024"></a>Blondelle, G., Quaglino, V., Gounden, Y., Dethoor, A., Duclos, H., & Hainselin, M. (2024). I won’t forget to do it if it’s important: A multinomial processing tree analysis of social importance and monetary reward on event-based prospective memory. *Journal of Cognition*, 7(1), 43. [doi:10.5334/joc.367](https://doi.org/10.5334/joc.367)
   Cited in [`memory_mechanisms.reductions`](memory_mechanisms/reductions.qvr.md), [`memory_mechanisms.coverage.prospective_memory`](memory_mechanisms/coverage/prospective_memory.qvr.md).
 - <a id="brown-et-al-2007"></a>Brown, G. D. A., Neath, I., & Chater, N. (2007). A temporal ratio model of memory. *Psychological Review*, 114(3), 539–576. [doi:10.1037/0033-295X.114.3.539](https://doi.org/10.1037/0033-295X.114.3.539)
   Cited in [`memory_mechanisms.coverage.forgetting`](memory_mechanisms/coverage/forgetting.qvr.md).
-- <a id="collins-and-loftus-1975"></a>Collins, A. M., & Loftus, E. F. (1975). A spreading-activation theory of semantic processing. *Psychological Review*, 82(6), 407–428. [doi:10.1037/0033-295X.82.6.407](https://doi.org/10.1037/0033-295X.82.6.407)
   Cited in [`memory_mechanisms.coverage.semantic_memory`](memory_mechanisms/coverage/semantic_memory.qvr.md).
 - <a id="fusi-et-al-2005"></a>Fusi, S., Drew, P. J., & Abbott, L. F. (2005). Cascade models of synaptically stored memories. *Neuron*, 45(4), 599–611. [doi:10.1016/j.neuron.2005.02.001](https://doi.org/10.1016/j.neuron.2005.02.001)
   Cited in [`memory_mechanisms.coverage.consolidation`](memory_mechanisms/coverage/consolidation.qvr.md).
@@ -58,11 +53,9 @@ The works below are cited in the modules and examples of this package. Each entr
   Cited in [`memory_mechanisms.coverage.prospective_memory`](memory_mechanisms/coverage/prospective_memory.qvr.md).
 - <a id="howard-and-kahana-2002"></a>Howard, M. W., & Kahana, M. J. (2002). A distributed representation of temporal context. *Journal of Mathematical Psychology*, 46(3), 269–299. [doi:10.1006/jmps.2001.1388](https://doi.org/10.1006/jmps.2001.1388)
   Cited in [`memory_mechanisms.context`](memory_mechanisms/context.qvr.md), [`memory_mechanisms.coverage.episodic_memory`](memory_mechanisms/coverage/episodic_memory.qvr.md).
-- <a id="laera-et-al-2025"></a>Laera, G., Del Missier, F., Laloli, S., Zuber, S., Kliegel, M., & Hering, A. (2025). Looking for cues over time: A study on self-initiated monitoring in event-based and time-based prospective memory. *Memory & Cognition*, 53, 2094–2110. [doi:10.3758/s13421-025-01700-5](https://doi.org/10.3758/s13421-025-01700-5)
   Cited in [`memory_mechanisms.coverage.prospective_memory`](memory_mechanisms/coverage/prospective_memory.qvr.md).
 - <a id="logan-1988"></a>Logan, G. D. (1988). Toward an instance theory of automatization. *Psychological Review*, 95(4), 492–527. [doi:10.1037/0033-295X.95.4.492](https://doi.org/10.1037/0033-295X.95.4.492)
   Cited in [`memory_mechanisms.coverage.motor_memory`](memory_mechanisms/coverage/motor_memory.qvr.md).
-- <a id="lohnas-et-al-2015"></a>Lohnas, L. J., Polyn, S. M., & Kahana, M. J. (2015). Expanding the scope of memory search: Modeling intralist and interlist effects in free recall. *Psychological Review*, 122(2), 337–363. [doi:10.1037/a0039036](https://doi.org/10.1037/a0039036)
   Cited in [`memory_mechanisms.coverage.episodic_memory`](memory_mechanisms/coverage/episodic_memory.qvr.md), [`memory_mechanisms.survey`](memory_mechanisms/survey.qvr.md).
 - <a id="mcclelland-et-al-1995"></a>McClelland, J. L., McNaughton, B. L., & O’Reilly, R. C. (1995). Why there are complementary learning systems in the hippocampus and neocortex: Insights from the successes and failures of connectionist models of learning and memory. *Psychological Review*, 102(3), 419–457. [doi:10.1037/0033-295X.102.3.419](https://doi.org/10.1037/0033-295X.102.3.419)
   Cited in [`memory_mechanisms.coverage.consolidation`](memory_mechanisms/coverage/consolidation.qvr.md).
@@ -72,9 +65,7 @@ The works below are cited in the modules and examples of this package. Each entr
   Cited in [`memory_mechanisms.interference`](memory_mechanisms/interference.qvr.md), [`memory_mechanisms.coverage.short_term_memory`](memory_mechanisms/coverage/short_term_memory.qvr.md).
 - <a id="paron-et-al-2025"></a>Paron, M. D., Paron, J. D., & Kahana, M. J. (2025). A dynamic model of context-based retrieval. *Journal of Mathematical Psychology*, 127, 102957. [doi:10.1016/j.jmp.2025.102957](https://doi.org/10.1016/j.jmp.2025.102957)
   Cited in [`memory_mechanisms.coverage.episodic_memory`](memory_mechanisms/coverage/episodic_memory.qvr.md), [`memory_mechanisms.survey`](memory_mechanisms/survey.qvr.md).
-- <a id="polyn-et-al-2009"></a>Polyn, S. M., Norman, K. A., & Kahana, M. J. (2009). A context maintenance and retrieval model of organizational processes in free recall. *Psychological Review*, 116(1), 129–156. [doi:10.1037/a0014420](https://doi.org/10.1037/a0014420)
   Cited in [`memory_mechanisms.coverage.episodic_memory`](memory_mechanisms/coverage/episodic_memory.qvr.md), [`memory_mechanisms.coverage.recall`](memory_mechanisms/coverage/recall.qvr.md).
-- <a id="raaijmakers-and-shiffrin-1981"></a>Raaijmakers, J. G. W., & Shiffrin, R. M. (1981). Search of associative memory. *Psychological Review*, 88(2), 93–134. [doi:10.1037/0033-295X.88.2.93](https://doi.org/10.1037/0033-295X.88.2.93)
   Cited in [`memory_mechanisms.coverage.recall`](memory_mechanisms/coverage/recall.qvr.md).
 - <a id="shiffrin-and-steyvers-1997"></a>Shiffrin, R. M., & Steyvers, M. (1997). A model for recognition memory: REM—retrieving effectively from memory. *Psychonomic Bulletin & Review*, 4(2), 145–166. [doi:10.3758/BF03209391](https://doi.org/10.3758/BF03209391)
   Cited in [`memory_mechanisms.coverage.recognition`](memory_mechanisms/coverage/recognition.qvr.md).
@@ -82,11 +73,9 @@ The works below are cited in the modules and examples of this package. Each entr
   Cited in [`memory_mechanisms.motor`](memory_mechanisms/motor.qvr.md), [`memory_mechanisms.coverage.motor_memory`](memory_mechanisms/coverage/motor_memory.qvr.md).
 - <a id="smith-and-bayen-2004"></a>Smith, R. E., & Bayen, U. J. (2004). A multinomial model of event-based prospective memory. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, 30(4), 756–777. [doi:10.1037/0278-7393.30.4.756](https://doi.org/10.1037/0278-7393.30.4.756)
   Cited in [`memory_mechanisms.coverage.prospective_memory`](memory_mechanisms/coverage/prospective_memory.qvr.md).
-- <a id="spens-and-burgess-2024"></a>Spens, E., & Burgess, N. (2024). A generative model of memory construction and consolidation. *Nature Human Behaviour*, 8, 526–543. [doi:10.1038/s41562-023-01799-z](https://doi.org/10.1038/s41562-023-01799-z)
   Cited in [`memory_mechanisms.coverage.consolidation`](memory_mechanisms/coverage/consolidation.qvr.md).
 - <a id="strickland-et-al-2018"></a>Strickland, L., Loft, S., Remington, R. W., & Heathcote, A. (2018). Racing to remember: A theory of decision control in event-based prospective memory. *Psychological Review*, 125(6), 851–887. [doi:10.1037/rev0000113](https://doi.org/10.1037/rev0000113)
   Cited in [`memory_mechanisms.coverage.prospective_memory`](memory_mechanisms/coverage/prospective_memory.qvr.md).
-- <a id="taatgen-and-lee-2003"></a>Taatgen, N. A., & Lee, F. J. (2003). Production compilation: A simple mechanism to model complex skill acquisition. *Human Factors*, 45(1), 61–76. [doi:10.1518/hfes.45.1.61.27224](https://doi.org/10.1518/hfes.45.1.61.27224)
   Cited in [`memory_mechanisms.coverage.motor_memory`](memory_mechanisms/coverage/motor_memory.qvr.md).
 - <a id="van-den-berg-et-al-2012"></a>van den Berg, R., Shin, H., Chou, W.-C., George, R., & Ma, W. J. (2012). Variability in encoding precision accounts for visual short-term memory limitations. *Proceedings of the National Academy of Sciences*, 109(22), 8780–8785. [doi:10.1073/pnas.1117465109](https://doi.org/10.1073/pnas.1117465109)
   Cited in [`memory_mechanisms.coverage.short_term_memory`](memory_mechanisms/coverage/short_term_memory.qvr.md).

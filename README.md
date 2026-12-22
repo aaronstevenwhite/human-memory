@@ -6,9 +6,9 @@ This workspace provides [QVR](https://quivers.dev/reference/qvr/) packages for d
 
 The packages are [literate programs](https://quivers.dev/reference/qvr/literate-modules/). Each module states its definitions mathematically and gives the source of each, and `qvr test` checks the examples.
 
-## Getting started
+`memory_mechanisms` provides operations, and a published model is a composition of them. Its [coverage tables](packages/memory_mechanisms/src/memory_mechanisms/coverage.qvr.md) state, for each published model that the package discusses, whether a QVR test checks the composition, whether the correspondence is derived on paper only, or whether the package has only some of the model's parts. No package reproduces a published fit.
 
-The collection covers mechanisms of memory, the probability of a task record, and the timing of information between models. It surveys more published models than it implements end to end. A test in a module checks one operation at stated parameters, a reduction in `memory_mechanisms` is an argument made by hand about one stated experiment, and no package reproduces a published fit. The `memory_mechanisms` [coverage tables](packages/memory_mechanisms/src/memory_mechanisms/coverage.qvr.md) say which kind of support each published model has.
+## Getting started
 
 Use Python 3.14 and Quivers 0.95.0 with its `layers` extra, which is the configuration that the workspace's checks run. To use one package in a project of your own, install Quivers and run `qvr add` with the package's name from the directory that contains your project's `qvr.toml`, as in the following commands.
 

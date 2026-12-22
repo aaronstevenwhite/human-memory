@@ -19,7 +19,9 @@ The test gives all twelve probabilities for the four kinds of trial, with $P = 1
 
 ```qvr
 import std.data as D
+import std.math as M
 import interaction as R
+import memory_mechanisms.chance as Ch
 
 family Answer : Type deriving (Eq)
     constructor Intention : Answer
@@ -68,6 +70,300 @@ test "the four prospective-memory trial cells preserve the complete response law
     expect fixture(false, false, ColorMatch) == 99/500 exactly
     expect fixture(false, false, ColorNonmatch) == 99/125 exactly
 ```
+
+## Smith and Bayen 2004
+
+The original tree of Smith and Bayen uses a common preparatory probability $P$. The probabilities of the intention response are $h_1=P[M_1+(1-M_1)g]$ on targets and $h_0=P(1-M_2)g$ on nontargets. Let $y_1=C_1+(1-C_1)c$ be the probability of a Yes response for color matches and $y_0=(1-C_2)c$ that for nonmatches. Holding the trial type $(x,z)$ and the parameters fixed, the three-response model gives the probabilities
+
+$$
+((1-h_x)y_z, (1-h_x)(1-y_z), h_x).
+$$
+
+Experiment 4 requires the color response on every trial. Its four-category law retains color within the intention branches, replacing the last cell by $h_x y_z$ and $h_x(1-y_z)$. This law can be represented by returning an ordered record of color and intention from a product of two Bernoulli branches, and summing the last two outcomes recovers the three-category law. The encoding-time and task-importance conditions enter through changes of parameters, which the model does not generate from exposure duration or instructions ([Smith and Bayen, 2004, Figs. 1 and 6, Experiment 4, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#smith-and-bayen-2004)).
+
+Appendix A gives inversion formulas for the case in which $M_1=M_2=M$ and the biases are fixed. Then $h_1-h_0=PM$ and $h_0/g+(h_1-h_0)=P$. Recovering $M$ requires $P>0$, and the three-category conditional color probabilities also require a nonzero probability of observing the color response in the relevant cell. The unrestricted branch model can preserve the observable law even though its seven parameters are not identifiable.
+
+Two details of the source bear on the translation. First, the author-uploaded text of Eq. A8 has two $M_1$ subscripts on the nontarget branch, while the prose and Eqs. A9–A10 use $M_2$; the translation follows the definition of the nontarget branch. Second, the expression displayed for the illustration in Eq. 1 sums one hit rate from each of two color conditions. The hit rates per target trial are $.44$ and $.438$ for the two parameter sets, since the color conditions have the same hit probability within a set ([Smith and Bayen, 2004, Eq. 1 and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#smith-and-bayen-2004)).
+
+## Horn et al. 2011
+
+The multinomial processing tree (MPT) of Horn et al. shares the preparation and target-detection parameters across the color-detection branches. Summing the branch products gives the intention masses $P[M_1+(1-M_1)g]$ on target trials and $P(1-M_2)g$ on nontarget trials. Given no intention response, a match report has probability $C_1+(1-C_1)c$ when the colors match and $(1-C_2)c$ when they differ. These are the parameter translations in the [prospective memory example](https://github.com/aaronstevenwhite/human-memory/blob/main/examples/memory_examples/src/memory_examples/prospective.qvr.md), whose test checks the twelve cell probabilities at one illustrative parameter vector and fits no data.
+
+For the constrained fit, set $M_1=M_2$ and the two guessing rates to the values that the study uses. This preserves the three coded cells for each input type, including those of Experiments 2A and 2B after the projection onto coded categories. A difference in response instructions can also affect timing and whether two responses occur, and these observables cannot be recovered from the three-way projection ([Horn et al., 2011, Fig. 1 and appendix](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#horn-et-al-2011); [Blondelle et al., 2024](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#blondelle-et-al-2024)).
+
+```qvr
+object Trial : FinSet 1
+
+# The probability of the intention response on a target or nontarget, and of
+# a Yes color report on a match or nonmatch.
+define intended(p : Real, m1 : Real, m2 : Real, g : Real, target : Bool) : Real !{} =
+    return p * select(target, m1 + (1.0 - m1) * g, (1.0 - m2) * g)
+
+define reported(c1 : Real, c2 : Real, c : Real, matches : Bool) : Real !{} =
+    return select(matches, c1 + (1.0 - c1) * c, (1.0 - c2) * c)
+
+# Experiment 4: an ordered record of the intention and the color response.
+program both(h : Real, y : Real, intention : Bool, yes : Bool) : Trial -> Trial
+    observe intention <- Bernoulli(probs=h)
+    observe yes <- Bernoulli(probs=y)
+    return intention
+
+define both_run(h : Real, y : Real, intention : Bool, yes : Bool) : Bool * Real !{} =
+    handle score with Ch.weigh[Bool](0.0) in
+        both(h, y, intention, yes)
+
+define record_mass(params : Parameters, target : Bool, matches : Bool, intention : Bool, yes : Bool) : Real !{} =
+    let h <- intended(params.preparation, params.target_detection, params.nontarget_detection, params.target_guess, target)
+    let y <- reported(params.match_detection, params.nonmatch_detection, params.match_guess, matches)
+    let run <- both_run(h, y, intention, yes)
+    return exp(run[1])
+
+# The three-category law pools the two cells of the intention branch.
+define pooled(params : Parameters, target : Bool, matches : Bool, response : Answer) : Real !{} =
+    let yes <- record_mass(params, target, matches, false, true)
+    let no <- record_mass(params, target, matches, false, false)
+    let with_yes <- record_mass(params, target, matches, true, true)
+    let with_no <- record_mass(params, target, matches, true, false)
+    return select(response == Intention, with_yes + with_no, select(response == ColorMatch, yes, no))
+
+define tree_mass(params : Parameters, target : Bool, matches : Bool, response : Answer) : Real !{} =
+    let possible <- responses(params, target, matches)
+    case possible
+        D.Ok(law) =>
+            R.mass[Int, Answer](matching_answer, law)
+        D.Err(_) =>
+            return -1.0
+where
+    define matching_answer(state : Int, answer : Answer) : Bool !{} =
+        return answer == response
+
+define fitted(p : Real, m : Real) : Parameters !{} =
+    return {preparation = p, target_detection = m, nontarget_detection = m, target_guess = 0.1, match_detection = 0.8, nonmatch_detection = 0.65, match_guess = 0.5}
+
+define record_at(p : Real, m : Real, target : Bool, matches : Bool, intention : Bool, yes : Bool) : Real !{} =
+    let params <- fitted(p, m)
+    record_mass(params, target, matches, intention, yes)
+
+define pooled_at(p : Real, m : Real, target : Bool, matches : Bool, response : Answer) : Real !{} =
+    let params <- fitted(p, m)
+    pooled(params, target, matches, response)
+
+define tree_at(p : Real, m : Real, target : Bool, matches : Bool, response : Answer) : Real !{} =
+    let params <- fitted(p, m)
+    tree_mass(params, target, matches, response)
+
+# Appendix A: the difference of the intention masses on target and
+# nontarget trials (part 0), and the recovered P (part 1).
+define inverted(p : Real, m : Real, part : Int) : Real !{} =
+    let h1 <- pooled_at(p, m, true, true, Intention)
+    let h0 <- pooled_at(p, m, false, false, Intention)
+    return select(part == 0, h1 - h0, h0 / 0.1 + (h1 - h0))
+
+test "the four color-by-intention cells against exact branch products" [numbers=float64] =
+    expect record_at(0.6, 0.7, true, true, false, true) == 0.5058 within 1e-12
+    expect record_at(0.6, 0.7, true, true, true, false) == 0.0438 within 1e-12
+    expect record_at(0.6, 0.7, true, false, true, true) == 0.07665 within 1e-12
+    expect record_at(0.6, 0.7, false, true, false, false) == 0.0982 within 1e-12
+    expect record_at(0.6, 0.7, false, false, true, false) == 0.01485 within 1e-12
+    expect record_at(0.6, 0.7, false, false, false, true) == 0.17185 within 1e-12
+
+property "pooling the intention cells gives the implemented three-response tree" [numbers=float64] forall (p : Real in [0.3, 0.6, 0.9], target : Bool in [true, false], matches : Bool in [true, false]) =
+    expect pooled_at(p, 0.7, target, matches, Intention) == tree_at(p, 0.7, target, matches, Intention) within 1e-12
+    expect pooled_at(p, 0.7, target, matches, ColorMatch) == tree_at(p, 0.7, target, matches, ColorMatch) within 1e-12
+    expect pooled_at(p, 0.7, target, matches, ColorNonmatch) == tree_at(p, 0.7, target, matches, ColorNonmatch) within 1e-12
+
+property "Appendix A recovers P and M from the intention masses" [numbers=float64] forall (p : Real in [0.3, 0.6, 0.9], m : Real in [0.2, 0.7]) =
+    expect inverted(p, m, 0) == p * m within 1e-12
+    expect inverted(p, m, 1) == p within 1e-12
+```
+
+## Strickland et al. 2018
+
+The Prospective Memory Decision Control (PMDC) model of Strickland et al. uses two independent Linear Ballistic Accumulator (LBA) clocks for control trials and adds a third clock for the prospective response on every trial of a PM block. On a given trial, draw the start point $Z_j$ uniformly on $[0,A]$ and the rate $V_j$ normally with mean $v_j$ and standard deviation $s_j$. Starts and rates are independent within and across clocks, conditional on the cell and participant. Clock $j$ reaches its threshold at $(B_j+A-Z_j)/V_j$ if $V_j>0$ and otherwise has no finite finishing time.
+
+Thresholds are set before the stimulus and may vary by block, day, and response accumulator, while the stimulus and target class affect the Gaussian rate parameters. Feedforward control is expressed through these cell parameters. The observed response is the first threshold crossing, and its latency includes the common non-decision shift $t_0$. The original experiments record a single response, with the prospective response replacing the ongoing one. Experiment 1 varies focality, with targets among words only, and Experiment 2 varies importance, with substring targets in both words and nonwords ([Strickland et al., 2018, Figs. 1–2 and Experiments 1–2](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#strickland-et-al-2018)).
+
+Let $F_j(t)$ be the probability that clock $j$ has a finite finishing time by decision time $t>0$. With $\Phi$ the standard normal cumulative distribution function and $b_j=B_j+A$, this probability is
+
+$$
+F_j(t)=A^{-1}\int_0^A
+       \left[1-\Phi\left(\frac{(b_j-z)/t-v_j}{s_j}\right)\right]\,dz.
+$$
+
+The mass of winner $j$ with observed latency in $(l,u]$ is the integral of $F'_j(t)\prod_{k\ne j}(1-F_k(t))$ over $(l-t_0,u-t_0]\cap(0,\infty)$. A finite deadline at decision time $d$ leaves the mass $\prod_j(1-F_j(d))$. Without a deadline, the corresponding mass of trials on which no clock finishes is $\prod_j\Phi(-v_j/s_j)$ for the raw Gaussian clocks. If the observable is conditional on a finite response, divide its finite bins by one minus that mass. Conditioning each clock separately on a positive rate would give a different law.
+
+```qvr
+# A ballistic clock with threshold b, start range A and Gaussian rate of
+# mean v and standard deviation s. Its law is defective: with probability
+# Phi(-v / s) the clock never finishes.
+distribution Ballistic(threshold : Real, range : Real, mean : Real, sd : Real) [threshold=positive, range=positive, sd=positive] : Real
+    define log_density(t : Real) : Real !{} =
+        let pi <- M.pi()
+        let low = (threshold - range - t * mean) / (t * sd)
+        let high = (threshold - t * mean) / (t * sd)
+        let bump = 1.0 / sqrt(2.0 * pi)
+        return log((mean * (ndtr(high) - ndtr(low)) + sd * bump * (exp(-0.5 * low * low) - exp(-0.5 * high * high))) / range)
+    define log_cdf(t : Real) : Real !{} =
+        let finished <- reached(threshold, range, mean, sd, t)
+        return log(finished)
+    define log_ccdf(t : Real) : Real !{} =
+        let finished <- reached(threshold, range, mean, sd, t)
+        return log(1.0 - finished)
+
+define reached(b : Real, a : Real, v : Real, s : Real, t : Real) : Real !{} =
+    let pi <- M.pi()
+    let low = (b - a - t * v) / (t * s)
+    let high = (b - t * v) / (t * s)
+    let bump = 1.0 / sqrt(2.0 * pi)
+    return 1.0 + ((b - a - t * v) * ndtr(low) - (b - t * v) * ndtr(high) + t * s * bump * (exp(-0.5 * low * low) - exp(-0.5 * high * high))) / a
+
+# The log density (row 0) and the log survival (row 1) of one clock at each
+# of 32 decision times.
+define curves(b : Real, range : Real, v : Real, s : Real, times : Real[Fin 32]) : Real[Fin 2, Fin 32] !{} =
+    let density <- traverse(times, t -> Ballistic.log_density(b, range, v, s, t))
+    let survival <- traverse(times, t -> Ballistic.log_ccdf(b, range, v, s, t))
+    return for p : Fin 2, i : Fin 32. select(p == 0, density[i], survival[i])
+
+# The mass of each winner with observed latency in (lo, hi], after the
+# shift: clock j finishes first at decision time t with its density times
+# the survival of every other clock. Each row of `clocks` holds b, v and s.
+define won[n : Nat](clocks : Real[Fin n, Fin 3], range : Real, shift : Real, lo : Real, hi : Real) : Real[Fin n] !{} =
+    let start = max(lo - shift, 0.0)
+    let stop = hi - shift
+    let rule = gauss_legendre(size=32)
+    let half = 0.5 * (stop - start)
+    let nodes = half * rule.nodes + 0.5 * (start + stop)
+    let c <- traverse(for k : Fin n. k, k -> curves(clocks[k, 0], range, clocks[k, 1], clocks[k, 2], nodes))
+    let values = for j : Fin n, i : Fin 32. exp(c[j, 0, i] + sum over k : Fin n. select(k == j, 0.0, c[k, 1, i]))
+    return for j : Fin n. half * sum over i : Fin 32. rule.weights[i] * values[j, i]
+
+# The probability that no clock has finished by observed time x.
+define waiting[n : Nat](clocks : Real[Fin n, Fin 3], range : Real, shift : Real, x : Real) : Real !{} =
+    if x <= shift then
+        return 1.0
+    else
+        let s <- traverse(for k : Fin n. k, k -> Ballistic.log_ccdf(clocks[k, 0], range, clocks[k, 1], clocks[k, 2], x - shift))
+        return exp(sum(s))
+
+# The focal cell of Experiment 1: A = .34, t0 = .13, and (B, v, s) for the
+# prospective, word and nonword clocks, with b = B + A.
+define focal() : Real[Fin 3, Fin 3] !{} =
+    let c : Real[Fin 3, Fin 3] = [[1.45, 2.48, 0.39], [1.64, 0.49, 1.49], [1.53, -1.56, 1.08]]
+    return c
+
+define focal_bin(clocks : Real[Fin 3, Fin 3], lo : Real, hi : Real) : Real[Fin 3] !{} =
+    won[3](clocks, 0.34, 0.13, lo, hi)
+
+# The finite readout: one cell per winner and latency bin, and one for no
+# response by the deadline at the last edge.
+define focal_cells() : Real[Fin 13] !{} =
+    let clocks <- focal()
+    let edges = [0.0, 0.3, 0.5, 0.8, 1.2]
+    let winners : Int[Fin 12] = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
+    let bins : Int[Fin 12] = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]
+    let masses <- traverse(for b : Fin 4. b, b -> focal_bin(clocks, edges[b], edges[b + 1]))
+    let left <- waiting[3](clocks, 0.34, 0.13, 1.2)
+    return for c : Fin 13. select(c == 12, left, masses[bins[min(c, 11)], winners[min(c, 11)]])
+
+define focal_mass(winner : Int, bin : Int) : Real !{} =
+    let cells <- focal_cells()
+    return cells[4 * winner + bin]
+
+define focal_left() : Real !{} =
+    let cells <- focal_cells()
+    return cells[12]
+
+define focal_drop(bin : Int) : Real !{} =
+    let clocks <- focal()
+    let edges = [0.0, 0.3, 0.5, 0.8, 1.2]
+    let before <- waiting[3](clocks, 0.34, 0.13, edges[bin])
+    let after <- waiting[3](clocks, 0.34, 0.13, edges[bin + 1])
+    return before - after
+
+property "the winners of a bin share the drop in the probability that no clock has finished" [numbers=float64] forall (bin : Int in [1, 2, 3]) =
+    expect focal_mass(0, bin) + focal_mass(1, bin) + focal_mass(2, bin) == focal_drop(bin) within 1e-12
+
+test "PMDC focal-cell masses against the definition of the clocks" [numbers=float64] =
+    expect focal_mass(0, 2) == 0.84322940640082671438 within 1e-12
+    expect focal_mass(1, 2) == 0.053206270673535241528 within 1e-12
+    expect focal_mass(2, 2) == 0.00012128088644520412221 within 1e-12
+    expect focal_mass(0, 1) == 0.017840548778609678535 within 1e-12
+    expect focal_mass(1, 3) == 0.0028019149174395784391 within 1e-12
+    expect focal_mass(2, 3) == 0.000037573410988822939265 within 1e-12
+    expect focal_left() == 0.0004821859618237660928 within 1e-12
+```
+
+Strickland et al. specify the Gaussian rates and the race in the article and its supplement, but they leave implicit how the numerical likelihood treats the case wherein every rate is nonpositive. `run` can take the integrated race masses as finite branches marked with their winner and time bin. This preserves the joint binned law, and thus categorical hits, misses, false alarms, and accuracy, given the binning, the parameters, and the convention for unfinished trials. The package has no native continuous LBA likelihood or sampler, and so the masses must be integrated by the caller ([Strickland et al., 2018, Fig. 1 and Experiment 1 Model Analysis](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#strickland-et-al-2018)).
+
+The same readout applies to three of the models that Strickland et al. fit: (i) the most flexible model, which they refer to as the top model, with rates allowed to differ across blocks on nontarget trials; (ii) PMDC, with those rates held fixed for matched nontarget stimuli and response accumulators; and (iii) the reduced recovery model with $s_j=1$. The posterior interventions replace thresholds by their control values, equate selected ongoing-task rates on target trials to their nontarget values, or average the prospective thresholds or rates across PM blocks. These are interventions on the inputs of the model.
+
+Strickland et al. report that the fits of constrained PMDC were visually similar to those of the top model, while the information criterion favored the top model in both experiments. The recovery checks in the supplement concern the chosen generating values, trial counts, and priors. Recovery of the full model showed greater uncertainty for the rate variances, and fixing those variances improved the recovery of some mean rates. Allowing non-decision time to vary weakened the focality contrast in thresholds and removed the nonword increase in Experiment 1. These comparisons leave three alternatives outside the assessed model: serial checking, within-trial feedback between accumulators, and a separate failure to retrieve or initiate the intention ([Strickland et al., 2018, Tables 2 and 7, SI Tables 3–5 and 10, Figs. 2–4, 9, 12, 19, and 23](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#strickland-et-al-2018)).
+
+For instance, take the rounded estimates for focal targets in Experiment 1, with $A=.34$, $t_0=.13$, and $(B,v,s)$ equal to $(1.11,2.48,.39)$, $(1.30,.49,1.49)$, and $(1.19,-1.56,1.08)$ for the prospective, word, and nonword responses, respectively. In the latency bin $(.5,.8]$ seconds, the joint masses of the three responses are $.8432294064$, $.0532062707$, and $.0001212809$, and their sum equals the change over the bin in the probability that no clock has finished. The package has no test of these masses. The values use one parameter vector assembled from reported summaries and do not use the published posteriors of the participants.
+
+
+## Heathcote et al. 2015
+
+Heathcote et al. fit Delay Theory to the two ongoing-task responses on retained nontarget trials. For the Linear Ballistic Accumulator (LBA), use the two-clock readout derived under [Prospective Memory Decision Control](#strickland-et-al-2018), conditional on the fitted stimulus class, block, participant, and any response-specific or order effects. Set the boundary to $b_j=B_j+A_j$ and add $T_{\rm er}$ to the winning time. The variants selected for Experiments 1 and 2 use a common $A$.
+
+In the instruction contrast of Tables 5–6, the LBA changes the response-specific boundaries before the trial, so that the same parameter change affects both word and nonword stimuli. These inputs preserve the probabilities of the ongoing choice and of the bins of response time (RT), given the same convention for trials on which no clock finishes. Holding mean rates fixed across blocks captures the selected restriction, though the LBA selected for Experiment 2 still allows the rate variance of the correct accumulator to change with the demands of prospective memory (PM) ([Heathcote et al., 2015, pp. 387–389, 394–400, Tables 2 and 4–6](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heathcote-et-al-2015)).
+
+```qvr
+# Delay Theory with two clocks: A = .5, Ter = .25, s = 1, rates (2.2, .6)
+# for a word and (.7, 2.0) for a nonword. The block sets the thresholds
+# before the trial.
+signature Block
+    define thresholds() : Real[Fin 2] !{}
+
+module Control : Block
+    export define thresholds() : Real[Fin 2] !{} =
+        return [0.9, 1.0]
+
+module Prospective : Block
+    export define thresholds() : Real[Fin 2] !{} =
+        return [1.1, 1.2]
+
+define ongoing(module B : Block, word : Bool) : Real[Fin 2, Fin 3] !{} =
+    let threshold <- B.thresholds()
+    let rates = select(word, [2.2, 0.6], [0.7, 2.0])
+    return for k : Fin 2, p : Fin 3. select(p == 0, threshold[k] + 0.5, select(p == 1, rates[k], 1.0))
+
+define delay_bin(clocks : Real[Fin 2, Fin 3], lo : Real, hi : Real) : Real[Fin 2] !{} =
+    won[2](clocks, 0.5, 0.25, lo, hi)
+
+# Two winners times the bins (.25, .6], (.6, .9] and (.9, 1.5], and no
+# response by 1.5.
+define delay_cells(module B : Block, word : Bool) : Real[Fin 7] !{} =
+    let clocks <- ongoing(B, word)
+    let edges = [0.25, 0.6, 0.9, 1.5]
+    let winners : Int[Fin 6] = [0, 0, 0, 1, 1, 1]
+    let bins : Int[Fin 6] = [0, 1, 2, 0, 1, 2]
+    let masses <- traverse(for b : Fin 3. b, b -> delay_bin(clocks, edges[b], edges[b + 1]))
+    let left <- waiting[2](clocks, 0.5, 0.25, 1.5)
+    return for c : Fin 7. select(c == 6, left, masses[bins[min(c, 5)], winners[min(c, 5)]])
+
+define delay_mass(module B : Block, word : Bool, cell : Int) : Real !{} =
+    let cells <- delay_cells(B, word)
+    return cells[cell]
+
+define delay_total(module B : Block, word : Bool) : Real !{} =
+    let cells <- delay_cells(B, word)
+    return sum(cells)
+
+property "the binned readout of each block and stimulus is a complete law" [numbers=float64] forall (word : Bool in [true, false]) =
+    expect delay_total(Control, word) == 1.0 within 1e-12
+    expect delay_total(Prospective, word) == 1.0 within 1e-12
+
+test "Delay Theory masses against the definition of the clocks" [numbers=float64] =
+    expect delay_mass(Control, true, 1) == 0.48786151858175721863 within 1e-12
+    expect delay_mass(Control, true, 5) == 0.047221734735472415149 within 1e-12
+    expect delay_mass(Control, false, 4) == 0.42709994954804830738 within 1e-12
+    expect delay_mass(Prospective, true, 0) == 0.062863466322499496004 within 1e-12
+    expect delay_mass(Prospective, false, 6) == 0.13072362265595743447 within 1e-12
+    expect delay_mass(Prospective, false, 2) == 0.094554462947296059885 within 1e-12
+```
+
+The two fits support a similar role for threshold adjustment in these tasks, with some dependence on the choice of model for non-decision time. Both fitted specifications concern ongoing-task responses. To recover PM hits and misses, one also needs a process for the prospective response, as in PMDC ([Heathcote et al., 2015, pp. 384–386, 393–396 and 404–405](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heathcote-et-al-2015)).
 
 ## References
 
