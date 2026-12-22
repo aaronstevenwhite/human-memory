@@ -32,12 +32,6 @@ define fitted(study : Study) : F.Chain !{} =
         Dros =>
             return {mu1 = 0.563, a1 = 0.000353, mu2 = 0.000188, a2 = 0.000001}
 
-# The curve of a two-store system read through its transition matrix over a
-# delay.
-define advance(module S : F.TwoStores, p : F.Chain, state : Real[Fin 2], dt : Real) : Real[Fin 2] !{} =
-    let step <- S.transition(p, dt)
-    return matmul(step, state)
-
 module Transfer = F.Readout(F.Consolidation)
 module Independent = F.Readout(F.Parallel)
 
@@ -73,19 +67,21 @@ define independent(study : Study, interval : Int) : Real !{} =
 define printed_curve(study : Study) : Real[Fin 7] !{} =
     traverse(for i : Fin 7. i, i -> printed(study, i))
 
-define scheduled(module S : F.TwoStores, study : Study, interval : Int) : Real !{} =
-    let p <- fitted(study)
-    let initial <- S.initial(p)
-    let steps <- increments()
-    let states <- scan(steps, initial, state -> dt -> advance(S, p, state, dt))
-    return sum(states[interval])
+# A linear two-store system at the MCM row of a study: its readout over the
+# retention intervals, and after a lesion of store 1.
+module Studied(S : F.LinearStores with family Params = F.Chain)
+    module Run = F.Course(S)
+    export define scheduled(study : Study, interval : Int) : Real !{} =
+        let p <- fitted(study)
+        let steps <- increments()
+        let states <- Run.scheduled[7](p, steps)
+        S.readout(p, states[interval])
+    export define lesioned(study : Study, before : Real, after : Real) : Real !{} =
+        let p <- fitted(study)
+        Run.tested(p, before, after, false)
 
-define lesioned(module S : F.TwoStores, study : Study, before : Real, after : Real) : Real !{} =
-    let p <- fitted(study)
-    let initial <- S.initial(p)
-    let held <- advance(S, p, initial, before)
-    let kept <- advance(S, p, [0.0, held[1]], after)
-    return sum(kept)
+module TransferCourse = Studied(F.Consolidation)
+module IndependentCourse = Studied(F.Parallel)
 
 property "the store chain read through its transition matrix gives the printed MCM curve" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
     expect transferred(study, interval) == printed(study, interval) within 1e-12
@@ -94,8 +90,8 @@ property "independent stores with translated amplitudes give the same curve" [nu
     expect independent(study, interval) == printed(study, interval) within 1e-12
 
 property "transitions over successive intervals compose to the transition over their sum" [numbers=float64] forall (study : Study, interval : Int in [0, 1, 2, 3, 4, 5, 6]) =
-    expect scheduled(F.Consolidation, study, interval) == printed(study, interval) within 1e-12
-    expect scheduled(F.Parallel, study, interval) == printed(study, interval) within 1e-12
+    expect TransferCourse.scheduled(study, interval) == printed(study, interval) within 1e-12
+    expect IndependentCourse.scheduled(study, interval) == printed(study, interval) within 1e-12
 
 # The two stores as the linear equation dr1 = -a1 r1, dr2 = mu2 r1 - a2 r2,
 # integrated by fourth-order Runge-Kutta in 300 steps over the first two
@@ -113,7 +109,7 @@ define stepped(study : Study, interval : Int) : Real[Fin 2] !{} =
     let p <- fitted(study)
     let initial <- F.Consolidation.initial(p)
     let t <- elapsed(interval)
-    advance(F.Consolidation, p, initial, t)
+    F.Consolidation.advance(p, initial, t)
 
 property "the transition of the store chain is the flow of the two-store equation" [numbers=float64] forall (study : Study, interval : Int in [0, 1]) =
     expect flowed(study, interval) == stepped(study, interval) within 1e-10
@@ -160,8 +156,8 @@ test "the MCM rows of Table 5 against its summed exponential rows" [numbers=floa
     expect amplitudes(Dros) == [0.262, 0.3] within 0.0015
 
 test "a lesion of store 1 after one hour separates transfer from independent decay" [numbers=float64] =
-    expect lesioned(F.Consolidation, Dros, 3600.0, 86400.0) == 0.1974203343710496 within 1e-12
-    expect lesioned(F.Parallel, Dros, 3600.0, 86400.0) == 0.27481287606206783 within 1e-12
+    expect TransferCourse.lesioned(Dros, 3600.0, 86400.0) == 0.1974203343710496 within 1e-12
+    expect IndependentCourse.lesioned(Dros, 3600.0, 86400.0) == 0.27481287606206783 within 1e-12
 
 define equal_rates() : F.Chain !{} =
     return {mu1 = 0.5, a1 = 0.001, mu2 = 0.0004, a2 = 0.001}
@@ -169,9 +165,9 @@ define equal_rates() : F.Chain !{} =
 define equal_rate_gap(split : Bool) : Real !{} =
     let p <- equal_rates()
     let initial <- F.Consolidation.initial(p)
-    let once <- advance(F.Consolidation, p, initial, 2400.0)
-    let half <- advance(F.Consolidation, p, initial, 1200.0)
-    let twice <- advance(F.Consolidation, p, half, 1200.0)
+    let once <- F.Consolidation.advance(p, initial, 2400.0)
+    let half <- F.Consolidation.advance(p, initial, 1200.0)
+    let twice <- F.Consolidation.advance(p, half, 1200.0)
     return select(split, sum(twice), sum(once))
 
 test "at equal rates the transfer coefficient still composes over intervals" [numbers=float64] =

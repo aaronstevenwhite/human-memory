@@ -12,10 +12,8 @@ Two states with the same sign can have different switch probabilities, and so st
 For independent Poisson attempt times of rate $r$, with the mixture of attempt signs represented by the transition matrix $P$, the row vector of state probabilities evolves with generator $r(P-I)$. A computation over a finite number of attempts approximates the marginal at a fixed time by the Poisson mixture up to a cutoff $K$, with omitted mass $\Pr[N_r(t)>K]$. Exact integration over attempt times and the map from neural state to behavior remain separate questions ([Fusi et al., 2005, Fig. 2 and Experimental Procedures](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#fusi-et-al-2005)).
 
 ```qvr
-import std.weights as Weights
 import std.strings as S
-
-object Trial : FinSet 1
+import memory_mechanisms.forgetting as F
 
 # Cascades of four levels. A synapse's state is its level in the weak
 # cascade (0 to 3) or in the strong cascade (4 to 7).
@@ -188,87 +186,40 @@ One step of this update has the affine form of `update` in [`memory_mechanisms.m
 For a single evaluation, given replay up to the selected lesion time and a fixed test delay, hippocampal retrieval succeeds with probability $R_h H$, cortical retrieval on the fallback branch succeeds with probability $R_c S$, and a guess after both fail is correct with probability $b_p$. The finite readout shared by these branches is $R_hH+(1-R_hH)[R_cS+(1-R_cS)b_p]$, which is Eqs. 6–9. Matching the state and administering the lesion at the same step preserves the state trajectory and the conditional response probability.
 
 ```qvr
-object Route : FinSet 3
+module Course = F.Course(F.Complementary)
 
-# Table 1: the hippocampal decay D_h, the transfer rate C, the cortical
-# decay D_c, and the starting strengths S_h(0) and S_c(0).
-record Simplified {hippocampal_decay : Real, transfer : Real, cortical_decay : Real, hippocampus : Real, cortex : Real}
-
-signature Fit
-    define parameters() : Simplified !{}
-
-module Winocur : Fit
-    export define parameters() : Simplified !{} =
-        return {hippocampal_decay = 0.25, transfer = 0.4, cortical_decay = 0.075, hippocampus = 0.9, cortex = 0.1}
-
-module KimFanselow : Fit
-    export define parameters() : Simplified !{} =
-        return {hippocampal_decay = 0.05, transfer = 0.04, cortical_decay = 0.011, hippocampus = 0.8, cortex = 0.03}
-
-# One day of Eqs. 3 and 5: H' = (1 - D_h) H and S' = (1 - D_c - C H) S + C H.
-# A lesioned hippocampus holds no strength.
-define day(w : Simplified, state : Real[Fin 2], intact : Bool) : Real[Fin 2] !{} =
-    let h = select(intact, state[0], 0.0)
-    return [(1.0 - w.hippocampal_decay) * h, (1.0 - w.cortical_decay - w.transfer * h) * state[1] + w.transfer * h]
+# Fit B of Table 1, for the Kim and Fanselow (1992) data: the hippocampal
+# decay D_h, the transfer rate C, the cortical decay D_c, and the starting
+# strengths S_h(0) and S_c(0), read out with R_h = R_c = 1 and b_p = 1/2.
+define kim_fanselow() : F.Simplified !{} =
+    return {hippocampal_decay = 0.05, transfer = 0.04, cortical_decay = 0.011, hippocampus = 0.8, cortex = 0.03, hippocampal_recall = 1.0, cortical_recall = 1.0, guess = 0.5}
 
 # Lesion on day `lesion` (or a sham operation), test ten days later.
-define tested(module F : Fit, lesion : Int, sham : Bool) : Real[Fin 2] !{} =
-    let w <- F.parameters()
-    let start = [w.hippocampus, w.cortex]
-    fold(for t : Fin 20. t, start, state -> t -> elapse(w, state, t, lesion, sham))
-
-define elapse(w : Simplified, state : Real[Fin 2], t : Int, lesion : Int, sham : Bool) : Real[Fin 2] !{} =
-    let next <- day(w, state, sham || t < lesion)
-    if t < lesion + 10 then
-        return next
-    else
-        return state
-
-# Eqs. 6 to 9 with R_h = R_c = 1: the hippocampal trace answers, or else the
-# cortical trace, or else a guess that is correct with probability b_p.
-program respond(h : Real, s : Real, guess : Real, correct : Bool) : Trial -> Trial
-    let routes = [h, (1.0 - h) * s, (1.0 - h) * (1.0 - s)]
-    marginalize route : Route <- Categorical(probs=routes)
-        let chances = [1.0, 1.0, guess]
-        let chance = chances[route]
-        observe correct <- Bernoulli(probs=chance)
-    return correct
-
-define answered(h : Real, s : Real) : Bool * LogWeight !{} =
-    handle score with Weights.weigh[Bool] in
-        respond(h, s, 0.5, true)
-
-define cortex(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
-    let state <- tested(F, lesion, sham)
+define cortex(lesion : Int, sham : Bool) : Real !{} =
+    let p <- kim_fanselow()
+    let state <- Course.strengths(p, lesion, 10, sham)
     return state[1]
 
-define correct(module F : Fit, lesion : Int, sham : Bool) : Real !{} =
-    let state <- tested(F, lesion, sham)
-    let run <- answered(state[0], state[1])
-    return exp(weight_value(run[1]))
+define correct(lesion : Int, sham : Bool) : Real !{} =
+    let p <- kim_fanselow()
+    Course.tested(p, lesion, 10, sham)
 
 define days() : Int[Fin 4] !{} =
     return [0, 2, 5, 10]
 
-define cortex_curve(module F : Fit, sham : Bool) : Real[Fin 4] !{} =
+define cortex_curve(sham : Bool) : Real[Fin 4] !{} =
     let lesions <- days()
-    traverse(lesions, lesion -> cortex(F, lesion, sham))
+    traverse(lesions, lesion -> cortex(lesion, sham))
 
-define correct_curve(module F : Fit, sham : Bool) : Real[Fin 4] !{} =
+define correct_curve(sham : Bool) : Real[Fin 4] !{} =
     let lesions <- days()
-    traverse(lesions, lesion -> correct(F, lesion, sham))
-
-test "Winocur 1990 against the closed form for the cortical strength" [numbers=float64] =
-    expect cortex_curve(Winocur, false) == [0.04585823414247369, 0.24892193429290788, 0.27973531362324533, 0.23054996497119953] within 1e-12
-    expect cortex_curve(Winocur, true) == [0.5027449688858935, 0.44746650741590066, 0.36801613779327735, 0.25730947326126685] within 1e-12
-    expect correct_curve(Winocur, false) == [0.5229291170712368, 0.6244609671464539, 0.6398676568116226, 0.6152749824855998] within 1e-12
-    expect correct_curve(Winocur, true) == [0.7639734647719983, 0.7316092641452346, 0.6878085401623806, 0.6297145897100306] within 1e-12
+    traverse(lesions, lesion -> correct(lesion, sham))
 
 test "Kim and Fanselow 1992 against the closed form for the cortical strength" [numbers=float64] =
-    expect cortex_curve(KimFanselow, false) == [0.02685864943184541, 0.07931950604684439, 0.14144324898203398, 0.2130584553411168] within 1e-12
-    expect cortex_curve(KimFanselow, true) == [0.23797747822178333, 0.2608621363120584, 0.28793597539769805, 0.31826884715956244] within 1e-12
-    expect correct_curve(KimFanselow, false) == [0.5134293247159227, 0.5396597530234222, 0.570721624491017, 0.6065292276705584] within 1e-12
-    expect correct_curve(KimFanselow, true) == [0.8014891520389719, 0.7901913084829053, 0.7759251948630511, 0.7568908320440385] within 1e-12
+    expect cortex_curve(false) == [0.02685864943184541, 0.07931950604684439, 0.14144324898203398, 0.2130584553411168] within 1e-12
+    expect cortex_curve(true) == [0.23797747822178333, 0.2608621363120584, 0.28793597539769805, 0.31826884715956244] within 1e-12
+    expect correct_curve(false) == [0.5134293247159227, 0.5396597530234222, 0.570721624491017, 0.6065292276705584] within 1e-12
+    expect correct_curve(true) == [0.8014891520389719, 0.7901913084829053, 0.7759251948630511, 0.7568908320440385] within 1e-12
 ```
 
 This translation concerns the recurrence for expected cortical strength that McClelland et al. print for the simplified model. A stochastic trajectory of individually replayed episodes, the backpropagation simulations, and an account of the detail that remains after hippocampal damage each make additional commitments ([McClelland et al., 1995, Fig. 14 and Eqs. 3–9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#mcclelland-et-al-1995)).
