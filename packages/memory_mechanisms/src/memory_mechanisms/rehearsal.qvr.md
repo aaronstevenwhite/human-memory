@@ -3,7 +3,7 @@ title: "Rehearsal buffers"
 description: "A rehearsal buffer of fixed capacity as a signature of entry and displacement laws, with the uniform and rank-weighted displacement of Atkinson and Shiffrin (1968)."
 ---
 
-In the model of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421(08)60422-3), a rehearsal buffer holds at most $r$ items. An arriving item enters the buffer, and once the buffer is full, an item that enters displaces a resident. Models of the buffer differ in two laws: the probability that an arriving item enters, and which resident it displaces. This module states the buffer by these two laws, so that a model of an experiment can take them from one place whatever the items and the schedule.
+In the model of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421%2808%2960422-3), a rehearsal buffer holds at most $r$ items. An arriving item enters the buffer, and once the buffer is full, an item that enters displaces a resident. Models of the buffer differ in two laws: the probability that an arriving item enters, and which resident it displaces. This module states the buffer by these two laws, so that a model of an experiment can take them from one place whatever the items and the schedule.
 
 ## Entry and displacement
 
@@ -132,4 +132,4 @@ property "the rank-weighted rule approaches the uniform rule as delta goes to ze
 
 ## References
 
-- Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421(08)60422-3)
+- Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421%2808%2960422-3)

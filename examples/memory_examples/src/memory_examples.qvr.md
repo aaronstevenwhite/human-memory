@@ -6,9 +6,9 @@ A memory model is tested against the whole record of an experimental task. The m
 - [Remembering to act](memory_examples/prospective.qvr.md) computes the twelve response probabilities of a multinomial processing tree for event-based prospective memory, and the race readouts of PMDC and Delay Theory.
 - [Structured responses in cued recall](memory_examples/structured_recall.qvr.md) samples and scores recall responses that are omissions, single items, or ordered pairs.
 - [Savings and temporal distinctiveness](memory_examples/forgetting.qvr.md) checks the Memory Chain Model, the savings functional, and the recall summaries of SIMPLE.
-- [Rehearsal buffers and continuous report](memory_examples/short_term.qvr.md) checks the buffer experiments of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421(08)60422-3) and the report laws of slots, slots plus averaging, and variable precision.
+- [Rehearsal buffers and continuous report](memory_examples/short_term.qvr.md) checks the buffer experiments of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421%2808%2960422-3) and the report laws of slots, slots plus averaging, and variable precision.
 - [Recognition by recollection and by likelihood](memory_examples/recognition.qvr.md) checks the dual-process model and REM.1.
-- [Buffers, searches and positional codes in recall](memory_examples/recall.qvr.md) checks the recall models of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421(08)60422-3) and the Start–End Model.
+- [Buffers, searches, and positional codes in recall](memory_examples/recall.qvr.md) checks the recall models of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421%2808%2960422-3) and the Start–End Model.
 - [Context drift and dynamic retrieval](memory_examples/episodic.qvr.md) checks TCM and TCM-DR.
 - [Random walks on a semantic network](memory_examples/semantic.qvr.md) checks the network walks of [Abbott et al. (2015)](https://doi.org/10.1037/a0038693).
 - [Synaptic cascades and systems consolidation](memory_examples/consolidation.qvr.md) checks the synaptic cascade and the simplified consolidation model.
@@ -27,4 +27,4 @@ import memory_examples.experiments
 ## References
 
 - Abbott, J. T., Austerweil, J. L., & Griffiths, T. L. (2015). Random walks on semantic networks can resemble optimal foraging. *Psychological Review*, 122(3), 558–569. [doi:10.1037/a0038693](https://doi.org/10.1037/a0038693)
-- Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421(08)60422-3)
+- Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421%2808%2960422-3)

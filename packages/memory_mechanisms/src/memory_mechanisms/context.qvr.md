@@ -3,7 +3,7 @@ title: "Temporal context"
 description: "Drift of a unit-length context vector, as in the temporal context model, each time an item is studied or recalled."
 ---
 
-Recalling one item from a list favors the items that were studied near it. In the temporal context model ([Howard & Kahana, 2002](https://doi.org/10.1006/jmps.2001.1388)), items are associated with a context that changes gradually as the list is studied, and recalling an item retrieves the context in which it occurred. This module computes the change in context, and it leaves to a client the retrieval competition among items that the model adds to it.
+Recalling one item from a list favors the items that were studied near it. In the temporal context model ([Howard and Kahana, 2002](https://doi.org/10.1006/jmps.2001.1388)), items are associated with a context that changes gradually as the list is studied, and recalling an item retrieves the context in which it occurred. This module computes the change in context, and it leaves to a client the retrieval competition among items that the model adds to it.
 
 ## The drift of context
 

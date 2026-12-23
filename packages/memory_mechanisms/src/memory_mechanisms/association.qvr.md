@@ -318,7 +318,7 @@ test "attempts at drawn sites among four units" [numbers=float64] =
 
 ## Binary attractor associations
 
-For each stored binary pattern $v_i$, translate both the key and the value to $2v_i-1$. Encode by an outer product with unit gain and then set the diagonal to zero, as in Equation 2 of [Hopfield (1982)](../memory_mechanisms.qvr.md#hopfield-1982). The read is the postsynaptic field $Bv$ for the current binary state $v$. On an asynchronous attempt, only the selected site changes, according to the sign of its field relative to its threshold (Equation 1), and the implementation retains the old bit when the field equals the threshold.
+For each stored binary pattern $v_i$, translate both the key and the value to $2v_i-1$. Encode by an outer product with unit gain and then set the diagonal to zero, as in Equation 2 of [Hopfield (1982)](https://doi.org/10.1073/pnas.79.8.2554). The read is the postsynaptic field $Bv$ for the current binary state $v$. On an asynchronous attempt, only the selected site changes, according to the sign of its field relative to its threshold (Equation 1), and the implementation retains the old bit when the field equals the threshold.
 
 On a fixed schedule of site attempts and away from ties, this preserves the entire trajectory of binary states. A distribution over schedules preserves the induced distribution over trajectories if both representations use the same clock law. The first test of [this module](#examples) stores one pattern and fixes the first attempted site. The physical clock, clipped synapses, and the asymmetric extension to sequences are outside that check.
 

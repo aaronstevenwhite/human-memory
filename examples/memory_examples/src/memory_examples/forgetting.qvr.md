@@ -11,11 +11,11 @@ Murre and Dros compare several aggregate curves, including a power function of p
 
 At unequal rates, the two exponential amplitudes of that sum are $(\mu_1-\mu_1\mu_2/(a_1-a_2),\mu_1\mu_2/(a_1-a_2))$, and both are nonnegative if $a_1>a_2$ and $0\le\mu_2\le a_1-a_2$. In that region, a pair of independently decaying stores with those amplitudes produces the same curve, which explains the matching fits in Table 5, since the aggregate curve cannot distinguish a transfer between stores from independent decay. An intervention on one store would distinguish them, but it requires the states themselves. The optional one-day step adds an offset to the power curve that applies at one day and beyond. Its fit varies across data sets, and the experiment does not identify the cause of the deviation ([Murre and Dros, 2015, pp. 15–21, Tables 4–5 and Figs. 2–4](https://doi.org/10.1371/journal.pone.0120644)).
 
-The following block reads the curves of [`memory_mechanisms.forgetting`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/forgetting.qvr.md) at the MCM rows of Table 5 and the seven retention intervals of Tables 1 to 3. The intervals are 20 min, 1 h, 9 h, and 1, 2, 6, and 31 days. [Murre and Dros (2015, p. 5)](https://doi.org/10.1371/journal.pone.0120644) state that they used 19 min, 63 min, and 8.75 h as the first three intervals for the Ebbinghaus data in their graphs, tables, and fits. The Ebbinghaus row of Table 5 is nevertheless reproduced at 20 min, 1 h, and 9 h, where a least-squares fit rounds to the printed parameters and its deviation to the printed $.00469$, and so the block uses these intervals for all four studies.
+The following block reads the curves of [`memory_mechanisms.forgetting`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/forgetting.qvr.md) at the MCM rows of Table 5 and the seven retention intervals of Tables 1 to 3. The intervals are 20 min, 1 h, 9 h, and 1, 2, 6, and 31 days. [Murre and Dros (2015, p. 5)](https://doi.org/10.1371/journal.pone.0120644) state that they used 19 min, 63 min, and 8.75 h as the first three intervals for the Ebbinghaus data in their graphs, tables, and fits. The Ebbinghaus column of the MCM rows of Table 5 is nevertheless reproduced at 20 min, 1 h, and 9 h, where a least-squares fit rounds to the printed parameters and its deviation to the printed $.00469$, and so the block uses these intervals for all four studies.
 
-Four properties check, to within $10^{-12}$, that the store chain and the independent stores give the printed form of the MCM and that transitions over successive intervals compose, and, to within $10^{-10}$, that the transition is the flow of the two-store equation under a fourth-order Runge-Kutta integration. Two tests pin the curves themselves at the printed parameters and the seven intervals, to within $10^{-12}$, one for the Dros row and one for the Ebbinghaus, Mack, and Seitz rows, and the host check `checks/test_forgetting_references.py` recomputes the pinned values at 40 digits. The curves are pinned because the printed deviation cannot distinguish neighboring values of a parameter in its last printed digit, since the fit is at its minimum.
+Four properties check, to within $10^{-12}$, that the store chain and the independent stores give the printed form of the MCM and that transitions over successive intervals compose, and, to within $10^{-10}$, that the transition is the flow of the two-store equation under a fourth-order Runge-Kutta integration. Two tests pin the curves themselves at the printed parameters and the seven intervals, to within $10^{-12}$, one for the Dros column of the MCM rows of Table 5 and one for the Ebbinghaus, Mack, and Seitz columns, and the host check `checks/test_forgetting_references.py` recomputes the pinned values at 40 digits. The curves are pinned because the printed deviation cannot distinguish neighboring values of a parameter in its last printed digit, since the fit is at its minimum.
 
-Further tests compare the fitted curves with the squared deviations and the amplitudes that Table 5 prints, with a tolerance of $1.5 \times 10^{-3}$ on the amplitudes, which allows for the three significant digits of the printed parameters. The tolerance on the deviation is $10^{-5}$ for the Ebbinghaus row and $10^{-4}$ for the other three rows, whose printed deviations lie below the least-squares minimum for the savings as printed in Table 3 at these intervals. The last test of the group removes the first store after one hour, which gives a readout one day later of about $.197$ under transfer and $.275$ under independent decay.
+Further tests compare the fitted curves with the squared deviations and the amplitudes that Table 5 prints, with a tolerance of $1.5 \times 10^{-3}$ on the amplitudes, which allows for the three significant digits of the printed parameters. The tolerance on the deviation is $10^{-5}$ for the Ebbinghaus column and $10^{-4}$ for the other three columns, whose printed deviations lie below the least-squares minimum for the savings as printed in Table 3 at these intervals. The last test of the group removes the first store after one hour, which gives a readout one day later of about $.197$ under transfer and $.275$ under independent decay.
 
 ```qvr
 import std.ode as O
@@ -45,8 +45,8 @@ module Independent = F.Readout(F.Parallel)
 
 # The retention intervals of Tables 1 to 3 in seconds, as increments:
 # 20 min, 1 h, 9 h, 1, 2, 6 and 31 days. Murre and Dros (p. 5) report 19
-# min, 63 min and 8.75 h for the Ebbinghaus fits, but the MCM row of Table 5
-# for Ebbinghaus is the least-squares fit at these intervals: refitted at
+# min, 63 min and 8.75 h for the Ebbinghaus fits, but the Ebbinghaus column
+# of the MCM rows of Table 5 is the least-squares fit at these intervals: refitted at
 # them, its optimum rounds to the printed parameters and its squared
 # deviation to the printed .00469, while at 19 min, 63 min and 8.75 h the
 # printed parameters give .00476 and the optimum moves to mu1 = .684.
@@ -64,7 +64,7 @@ define curve(module M : F.RetentionCurve, p : M.Parameters, interval : Int) : Re
     let r <- M.log_retention(p, t)
     return exp(r)
 
-# Each curve read at the MCM row of a study: the printed form of the MCM,
+# Each curve read at the MCM parameters of a study's column: the printed form of the MCM,
 # the store chain read through its transition, and independent stores.
 define printed(study : Study, interval : Int) : Real !{} =
     let p <- fitted(study)
@@ -81,7 +81,7 @@ define independent(study : Study, interval : Int) : Real !{} =
 define printed_curve(study : Study) : Real[Fin 7] !{} =
     traverse(for i : Fin 7. i, i -> printed(study, i))
 
-# A linear two-store system at the MCM row of a study: its readout over the
+# A linear two-store system at the MCM parameters of a study's column: its readout over the
 # retention intervals, and after a lesion of store 1.
 module Studied(S : F.LinearStores with family Params = F.Chain)
     module Run = F.Course(S)
@@ -158,11 +158,11 @@ define deviation(study : Study) : Real !{} =
 # exponential fit, which the MCM parameters translate to. The printed
 # deviation is within 5e-6 of the fitted one. For Ebbinghaus, the refitted
 # optimum's deviation is 2.1e-6 below the deviation at the printed
-# parameters, and the row is held to 1e-5. The printed deviations of the
-# other three rows lie below the least-squares minimum for the savings as
+# parameters, and the column is held to 1e-5. The printed deviations of the
+# other three columns lie below the least-squares minimum for the savings as
 # printed in Table 3 at these intervals, by about 1e-5 for Mack, 4.5e-5 for
 # Seitz and 3.9e-5 for Dros, so no parameters reproduce them, and these
-# rows are held to 1e-4.
+# columns are held to 1e-4.
 test "the MCM rows of Table 5 against their printed squared deviations" [numbers=float64] =
     expect deviation(Ebbinghaus) == 0.00469 within 0.00001
     expect deviation(Mack) == 0.00356 within 0.0001

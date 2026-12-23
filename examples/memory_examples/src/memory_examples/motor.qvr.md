@@ -1,6 +1,6 @@
 ---
 title: "Contextual inference and the instance race"
-description: "Checked reductions of the COIN model of Heald, Lengyel and Wolpert (2021) and of the instance theory of Logan (1988)."
+description: "Checked reductions of the COIN model of Heald, Lengyel, and Wolpert (2021) and of the instance theory of Logan (1988)."
 ---
 
 ## Heald et al. 2021
@@ -11,7 +11,7 @@ Extend a parent component ending in context $i$ by each choice $j$, multiplying 
 
 Composition of branches and weighted pooling give the exact motor command and the exact law of belief conditional on the history for this finite filter with fixed parameters, provided that the caller supplies the Gaussian densities and the numeric feedback. The first block states the filter in two ways. One keeps a component for every history of contexts, and the other is a program over trials, `coin`, which draws the context of each trial, observes the cue from that context, and scores the feedback by the evidence of the active memory. A test checks that the weight of the program is the evidence of the filter over histories.
 
-Collapsing the context histories can lose the dependence between the mean of a state and its assignment probability ([Heald et al., 2021, Methods Eqs. 3–6, 11–17 and SI Eqs. S14–S18, Algs. 2–3](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+Collapsing the context histories can lose the dependence between the mean of a state and its assignment probability ([Heald et al., 2021, Methods Eqs. 3–6, 11–17 and SI Eqs. S14–S18, Algs. 2–3](https://doi.org/10.1038/s41586-021-04129-3)).
 
 ```qvr
 import std.weights as Weights
@@ -181,7 +181,7 @@ test "the program over trials gives the evidence of the filter over histories" [
 
 Heald et al. also derive a more restricted solution for the channel phase, starting from the states and beliefs after the evoking trials. Hold $\Pi$, $a$, and $d$ fixed, omit informative cues and feedback, and start with state means $m_0$ that are independent of the initial context. A matrix read then applies $q_{n+1}=\Pi^\mathsf T q_n$, the motor update with unit input applies $m_{n+1}=a\odot m_n+d$, and a dot product gives the command $u_n=q_n\cdot m_n$. This reproduces SI Eqs. S53–S55.
 
-For instance, take the published coefficients $\Pi_{11}=.99$, $\Pi_{22}=.90$, $a_j=.95$, and $d=(.0075,-.0075)$ with the illustrative starting values $m_0=(1,-1)$ and $q_{0,1}=1/2$ or $1$. The first channel commands for the two starting beliefs are $.086175$ and $.93835$, and as $n$ grows both commands tend to $27/220$. The equality with the channel solution of Heald et al. is exact, but that solution itself approximates the full learner, which can continue to update its parameter statistics in the absence of feedback ([Heald et al., 2021, SI §§2.7 and 5.2.2, Eqs. S53–S55](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+For instance, take the published coefficients $\Pi_{11}=.99$, $\Pi_{22}=.90$, $a_j=.95$, and $d=(.0075,-.0075)$ with the illustrative starting values $m_0=(1,-1)$ and $q_{0,1}=1/2$ or $1$. The first channel commands for the two starting beliefs are $.086175$ and $.93835$, and as $n$ grows both commands tend to $27/220$. The equality with the channel solution of Heald et al. is exact, but that solution itself approximates the full learner, which can continue to update its parameter statistics in the absence of feedback ([Heald et al., 2021, SI §§2.7 and 5.2.2, Eqs. S53–S55](https://doi.org/10.1038/s41586-021-04129-3)).
 
 ```qvr
 # The channel phase: q_{n+1} = Pi^T q_n, m_{n+1} = a m_n + d, and the
@@ -211,7 +211,7 @@ test "channel commands against the closed forms of the channel solution" [number
     expect channel(1.0, 1000) == 27.0 / 220.0 within 1e-12
 ```
 
-The derivation of single-trial learning gives a further conditional readout. Assume zero starting means, negligible retention loss and drift across the channel–feedback–channel triplet (a retention coefficient of one and a drift of zero in the equality), a common signed error $e$, and a common Kalman gain $K$. The predicted change is then $K e\,\gamma_t\cdot\psi_{t+1}$, where the responsibility $\gamma_t$ for updating on the feedback trial and the predicted context $\psi_{t+1}$ on the second channel trial are separate inputs. Their overlap captures the contrast in cue consistency conditional on those vectors, but generating the vectors requires a model of inference ([Heald et al., 2021, SI §5.3, Eqs. S59–S60](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+The derivation of single-trial learning gives a further conditional readout. Assume zero starting means, negligible retention loss and drift across the channel–feedback–channel triplet (a retention coefficient of one and a drift of zero in the equality), a common signed error $e$, and a common Kalman gain $K$. The predicted change is then $K e\,\gamma_t\cdot\psi_{t+1}$, where the responsibility $\gamma_t$ for updating on the feedback trial and the predicted context $\psi_{t+1}$ on the second channel trial are separate inputs. Their overlap captures the contrast in cue consistency conditional on those vectors, but generating the vectors requires a model of inference ([Heald et al., 2021, SI §5.3, Eqs. S59–S60](https://doi.org/10.1038/s41586-021-04129-3)).
 
 ```qvr
 object Context : FinSet 2
@@ -399,13 +399,13 @@ test "a new table takes the next slot of its restaurant and a joining customer a
     expect after_customer(1, 0, 0) == [1.0, 2.0, 0.0, 0.0, 2.0, 0.0, 2.0] within 0
 ```
 
-The full inference of Heald et al. also learns the continuous dynamics and the cue and transition probabilities, creates contexts in response to evidence, and uses nested sequential Monte Carlo to integrate over feedback that is unavailable to the experimenter. In particular, its motor expression averages weighted states within each particle before averaging over particles. Neither the filter with fixed parameters nor the franchise update thus recovers the fitted motor trajectories, the likelihood, or the latent contextual statistics of the full model ([Heald et al., 2021, SI Eqs. S5–S10 and S37, §§2.7–2.9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+The full inference of Heald et al. also learns the continuous dynamics and the cue and transition probabilities, creates contexts in response to evidence, and uses nested sequential Monte Carlo to integrate over feedback that is unavailable to the experimenter. In particular, its motor expression averages weighted states within each particle before averaging over particles. Neither the filter with fixed parameters nor the franchise update thus recovers the fitted motor trajectories, the likelihood, or the latent contextual statistics of the full model ([Heald et al., 2021, SI Eqs. S5–S10 and S37, §§2.7–2.9](https://doi.org/10.1038/s41586-021-04129-3)).
 
 ## Logan 1988
 
 Logan's instance theory stores each attended encounter with a stimulus and a goal separately. On the $r$th presentation under consistent mapping, all $n=r-1$ earlier instances of the item race with one another and, in the simulated variant, with an algorithm. With independent timers, per-instance survival $S(t)$, and algorithm survival $S_A(t)$, the minimum finishing time has survival $S_A(t)S(t)^n$, and removing the algorithm gives Eq. A1.
 
-Use a store of traces keyed by item and goal, and use `pool` to count the eligible traces or to multiply their survival terms. The count can be reused across queries of the clock when the eligible traces share a fixed parent law. A count keyed by item alone includes both task interpretations of the item and can be queried separately from the race conditional on the goal. Predicting the frequency estimates of Experiment 5 would require a response model ([Logan, 1988, pp. 495–501 and 509–510, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#logan-1988)).
+Use a store of traces keyed by item and goal, and use `pool` to count the eligible traces or to multiply their survival terms. The count can be reused across queries of the clock when the eligible traces share a fixed parent law. A count keyed by item alone includes both task interpretations of the item and can be queried separately from the race conditional on the goal. Predicting the frequency estimates of Experiment 5 would require a response model ([Logan, 1988, pp. 495–501 and 509–510, and Appendix A](https://doi.org/10.1037/0033-295X.95.4.492)).
 
 For the exponential case in Appendix A, the combined rate is $\Lambda=\lambda_A+n\lambda_M$, the algorithm wins with probability $\lambda_A/\Lambda$, and the winner is independent of the minimum duration. The same result holds more generally for independent Weibull clocks with a common shape $k$ and a common time origin, using rates $a_i^{-k}$ for scales $a_i$ on the transformed clock $t^k$. Thus, for a winner of class $j$ and a bin $(l,u]$ measured from that origin, the complete finite weight is
 
@@ -586,4 +586,9 @@ property "multiplying the instances by c contracts retrieval times by c^(-1/k)" 
 
 When only the identical Weibull retrieval clocks race, multiplying $n$ by a factor contracts the entire distribution of durations by that factor raised to the power $-1/k$. Appendix A also proposes a broader asymptotic power law, for which a positive lower endpoint alone is insufficient. If a parent distribution has $F(t)=\exp(-1/t)$ near zero, then $1-(1-F(t))^n=p$ for fixed $p$ implies that $t$ is of order $1/\log n$. The exact survival identity holds for this example, while the exact Weibull scaling does not.
 
-Clocks of different shapes generally make the winner dependent on the duration. Truncated-normal fits, adaptive shifts of strategy, and errors under varied mapping do not follow from the restricted joint readout ([Logan, 1988, Appendix A and Experiment 4](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#logan-1988)).
+Clocks of different shapes generally make the winner dependent on the duration. Truncated-normal fits, adaptive shifts of strategy, and errors under varied mapping do not follow from the restricted joint readout ([Logan, 1988, Appendix A and Experiment 4](https://doi.org/10.1037/0033-295X.95.4.492)).
+
+## References
+
+- Heald, J. B., Lengyel, M., & Wolpert, D. M. (2021). Contextual inference underlies the learning of sensorimotor repertoires. *Nature*, 600, 489–493. [doi:10.1038/s41586-021-04129-3](https://doi.org/10.1038/s41586-021-04129-3)
+- Logan, G. D. (1988). Toward an instance theory of automatization. *Psychological Review*, 95(4), 492–527. [doi:10.1037/0033-295X.95.4.492](https://doi.org/10.1037/0033-295X.95.4.492)

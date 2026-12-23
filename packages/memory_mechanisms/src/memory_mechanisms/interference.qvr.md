@@ -3,7 +3,7 @@ title: "Interference in working memory"
 description: "Item-context bindings, cued activations, and ratio or Gumbel response rules for direct retrieval in an interference model of working memory."
 ---
 
-A person asked for the item at one position of a short list sometimes reports the item at a neighboring position. In the interference model of working memory ([Oberauer & Lin, 2024](https://doi.org/10.1037/xlm0001303)), items are bound to contexts, such as locations or positions in a list, and retrieving the item in one context also partly activates the items in similar contexts. This module implements direct retrieval in that model. It omits the model's focus of attention, and thus the predictions that depend on the focus.
+A person asked for the item at one position of a short list sometimes reports the item at a neighboring position. In the interference model of working memory ([Oberauer and Lin, 2024](https://doi.org/10.1037/xlm0001303)), items are bound to contexts, such as locations or positions in a list, and retrieving the item in one context also partly activates the items in similar contexts. This module implements direct retrieval in that model. It omits the model's focus of attention, and thus the predictions that depend on the focus.
 
 ## Encoding and retrieval
 

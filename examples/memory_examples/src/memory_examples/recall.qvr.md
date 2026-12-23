@@ -1,11 +1,11 @@
 ---
-title: "Buffers, searches and positional codes in recall"
-description: "Checked reductions of the recall models of Atkinson and Shiffrin (1968) and of the single-trial Start-End Model of Henson (1998)."
+title: "Buffers, searches, and positional codes in recall"
+description: "Checked reductions of the recall models of Atkinson and Shiffrin (1968) and of the single-trial Start–End Model of Henson (1998)."
 ---
 
 ## Atkinson and Shiffrin 1968
 
-The serial-display experiment with a single probe in Atkinson and Shiffrin (1968) uses eligible tokens indexed by card position, even when colors repeat. The buffer starts empty, admits every token, and once full uses the rank-weighted eviction of Experiment 4. The chapter fits three models to it.
+The serial-display experiment with a single probe in [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421%2808%2960422-3) uses eligible tokens indexed by card position, even when colors repeat. The buffer starts empty, admits every token, and once full uses the rank-weighted eviction of Experiment 4. The chapter fits three models to it.
 
 Model I gives each resident $\theta/j$ per interval when $j$ tokens are resident, and at the probe it uses the strength $u=I\tau^{d-1}$ for accumulated information $I$ and list length $d$. If the queried card is absent from the buffer, recovery succeeds with probability $1-e^{-u}$, and a failure is followed by a guess among four colors. The most confident rating has marginal probability $1-e^{-c_1u}$ for a card outside the buffer and one for a card inside it. A joint law of confidence and accuracy would require a coupling of the two outcomes, which the chapter does not give.
 
@@ -13,7 +13,7 @@ Model II instead allows one copy to be stored for each item, with hazard $\theta
 
 Model III uses the same copies and may disrupt the target after each unsuccessful sample, with probability $R'$. If a target exists, sampling with replacement until the target is first encountered recovers it intact with probability $1/[1+(m-1)R']$, which is the sum of the geometric series over the samples that the target survives.
 
-All three give a law for the single probe under their stated assumptions. The fitted position curves of the three nearly coincide, which leaves interference and search as competing explanations ([Atkinson and Shiffrin, 1968, §V.A, pp. 165–174, Figs. 25–26](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#atkinson-and-shiffrin-1968)).
+All three give a law for the single probe under their stated assumptions. The fitted position curves of the three nearly coincide, which leaves interference and search as competing explanations ([Atkinson and Shiffrin, 1968, §V.A, pp. 165–174, Figs. 25–26](https://doi.org/10.1016/S0079-7421%2808%2960422-3)).
 
 The free-recall variants use uniform eviction once the buffer is full, replace the buffer's contents through the specified distractor schedule before the test, and preserve each item's exposure time in the buffer. Let $u_i$ be the LTS strength of item $i$, which accrues by constant transfer per second in Models I and III and by transfer divided by occupancy in Models II and IV. A search draws item $i$ from the current list with probability $w_i=u_i/\sum_k u_k$, and $r_i=1-e^{-u_i}$ is its probability of recovery.
 
@@ -21,7 +21,7 @@ For $R$ independent searches, Models I and II include item $i$ in recall with pr
 
 The code checks Models I and III on the published free-recall design ($r=4$, $\theta=.04$ per second, $R=34$), with each arithmetic operation after the list entering the buffer like an item. Model I is a program that draws the three gaps of the arithmetic after the list. Its values at the positions of S-6 agree with an independent enumeration in `checks/test_model_one_references.py`, which reproduces the sixteen Model I predictions of Table I to within .016, not to their printed rounding. A form of the program that draws the eviction time and the rank as well as the three gaps gives the same value at the first position of S-6 to within $10^{-12}$. That form runs about ten times longer, and so the tests use the form that draws the gaps alone. The code does not reproduce the chapter's summary deviation of .814. Models II and IV are not checked, since the chapter does not say whether an arithmetic operation counts toward the occupancy that divides the transfer.
 
-Atkinson and Shiffrin compare serial-position marginals with direct recall from the buffer removed or with the recency positions excluded. The chapter leaves open a complete output policy for immediate recall, intrusions from prior lists, and physical response times ([Atkinson and Shiffrin, 1968, §V.B, pp. 175–182 and Table I](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#atkinson-and-shiffrin-1968)).
+Atkinson and Shiffrin compare serial-position marginals with direct recall from the buffer removed or with the recency positions excluded. The chapter leaves open a complete output policy for immediate recall, intrusions from prior lists, and physical response times ([Atkinson and Shiffrin, 1968, §V.B, pp. 175–182 and Table I](https://doi.org/10.1016/S0079-7421%2808%2960422-3)).
 
 ```qvr
 import std.math as M
@@ -206,8 +206,8 @@ test "the serial-position curves of Experiment 8 against enumeration of the whol
 
 # Free recall under Model I (r = 4, theta = .04 per second, R = 34). Every
 # item enters the buffer, and once the buffer is full each arrival evicts a
-# uniformly chosen place. The arithmetic after the list knocks items out
-# "at the same rate as new incoming items" (p. 37): each operation enters
+# uniformly chosen place. In the chapter, the arithmetic after the list
+# knocks items out at the same rate as new incoming items: each operation enters
 # the buffer like an item and evicts a uniformly chosen place, a resident or
 # an earlier operation. A resident gains theta for each second it stays.
 #
@@ -348,13 +348,13 @@ property "the inclusion probabilities are the laws of 34 sampled searches" [numb
 
 ## Henson 1998
 
-The Start-End Model (SEM) of Henson (1998) gives each token two pairs of markers, one for the position of the item in its group and one for the position of the group in the list. With position $k$ and length $n$, a pair has the form $(S_0S^{k-1},E_0E^{n-k})$. The overlap of two pairs $a$ and $b$ is $\sqrt{a^\top b}\exp(-\lVert a-b\rVert_2)$.
+The Start–End Model (SEM) of [Henson (1998)](https://doi.org/10.1006/cogp.1998.0685) gives each token two pairs of markers, one for the position of the item in its group and one for the position of the group in the list. With position $k$ and length $n$, a pair has the form $(S_0S^{k-1},E_0E^{n-k})$. The overlap of two pairs $a$ and $b$ is $\sqrt{a^\top b}\exp(-\lVert a-b\rVert_2)$.
 
-The overlaps are multiplied over the marker pairs, and the matches of the tokens are reduced to a maximum for each type before the suppression multiplier $1-r_u$ of that type is applied. A fold over the traces that starts from a zero score for each type can implement that reduction with componentwise maxima. Addition in its place would let repeated tokens contribute extra support and would change the relative weight of the other types ([Henson, 1998, Eqs. 1–3 and B1–B4](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#henson-1998)).
+The overlaps are multiplied over the marker pairs, and the matches of the tokens are reduced to a maximum for each type before the suppression multiplier $1-r_u$ of that type is applied. A fold over the traces that starts from a zero score for each type can implement that reduction with componentwise maxima. Addition in its place would let repeated tokens contribute extra support and would change the relative weight of the other types ([Henson, 1998, Eqs. 1–3 and B1–B4](https://doi.org/10.1006/cogp.1998.0685)).
 
 For the single-trial variant with the phonological stage bypassed, let $m_u$ be the resulting suppressed mean score for type $u$. With independent Gaussian perturbations of common standard deviation $G_C>0$, write $f_u$ and $F_u$ for the density and the distribution function of that type's noisy score. With threshold $T_O$, the output $u$ has weight $\int_{T_O}^\infty f_u(x)\prod_{v\ne u}F_v(x)\,dx$, and an omission has weight $\prod_v F_v(T_O)$. At zero noise, the rule is the deterministic maximum against the threshold, with a matched rule for ties.
 
-After an output, the suppression of the selected type is reset to one, the other suppression values decay by $\exp(-R_S)$, and the position advances by one. On an omission, the existing suppression values decay with the same clock. Given the paper's finite candidate vocabulary, grouping, and horizon, exact branch integrals at each history thus preserve the complete string of responses and omissions. This derivation takes the Gaussian integrals as given, and it requires no assumption that equates Gaussian competition with the Gumbel rule of `gumbel_probabilities` ([Henson, 1998, Eqs. B4–B6 and demonstrations 1–4](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#henson-1998)).
+After an output, the suppression of the selected type is reset to one, the other suppression values decay by $\exp(-R_S)$, and the position advances by one. On an omission, the existing suppression values decay with the same clock. Given the paper's finite candidate vocabulary, grouping, and horizon, exact branch integrals at each history thus preserve the complete string of responses and omissions. This derivation takes the Gaussian integrals as given, and it requires no assumption that equates Gaussian competition with the Gumbel rule of `gumbel_probabilities` ([Henson, 1998, Eqs. B4–B6 and demonstrations 1–4](https://doi.org/10.1006/cogp.1998.0685)).
 
 ```qvr
 # Demonstration 1: six ungrouped items, start markers S0 = 1 and S = .8, end
@@ -483,5 +483,9 @@ test "the basic model recalls the list correctly on 57% of occasions, as printed
 
 The multiple-trial simulation also uses the overlap with a decayed token context, and it recodes each successful response at its output position. A transposition on one trial thus becomes an input to the predictions of intrusions on later trials.
 
-With phonological selection enabled, Eq. B5 reuses the noisy categorical scores and adds similarity-weighted transient activation and further noise. Passing on the categorical winner alone loses that dependence. A port must carry the activations, match the episode schedules and the limit on token retention, and integrate the two competitions jointly to predict transpositions, protrusions, phonological confusions, and omissions across trials ([Henson, 1998, demonstrations 5–6 and Eqs. B5–B9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#henson-1998)).
+With phonological selection enabled, Eq. B5 reuses the noisy categorical scores and adds similarity-weighted transient activation and further noise. Passing on the categorical winner alone loses that dependence. A port must carry the activations, match the episode schedules and the limit on token retention, and integrate the two competitions jointly to predict transpositions, protrusions, phonological confusions, and omissions across trials ([Henson, 1998, demonstrations 5–6 and Eqs. B5–B9](https://doi.org/10.1006/cogp.1998.0685)).
 
+## References
+
+- Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and its control processes. In K. W. Spence & J. T. Spence (Eds.), *The Psychology of Learning and Motivation* (Vol. 2, pp. 89–195). Academic Press. [doi:10.1016/S0079-7421(08)60422-3](https://doi.org/10.1016/S0079-7421%2808%2960422-3)
+- Henson, R. N. A. (1998). Short-term memory for serial order: The start-end model. *Cognitive Psychology*, 36(2), 73–137. [doi:10.1006/cogp.1998.0685](https://doi.org/10.1006/cogp.1998.0685)

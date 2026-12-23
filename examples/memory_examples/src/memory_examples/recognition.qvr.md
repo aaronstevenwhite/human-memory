@@ -5,13 +5,13 @@ description: "Checked reductions of the dual-process model of Yonelinas (1994) a
 
 ## Yonelinas 1994
 
-In the dual-process model of recognition of Yonelinas (1994), fix the status of a probe and the instruction under which it is tested. Let $R$ be the probability of recollection for a studied item, and let $U_j$ be the upper tail of its familiarity at the confidence boundary $j$. An unstudied item has the corresponding tail of the lure distribution and $R=0$.
+In the dual-process model of recognition of [Yonelinas (1994)](https://doi.org/10.1037/0278-7393.20.6.1341), fix the status of a probe and the instruction under which it is tested. Let $R$ be the probability of recollection for a studied item, and let $U_j$ be the upper tail of its familiarity at the confidence boundary $j$. An unstudied item has the corresponding tail of the lure distribution and $R=0$.
 
 The mass of recollection is assigned to the confidence endpoint that the recovered source and the instruction license. Thus the cumulative probability of acceptance at an interior boundary is $R+(1-R)U_j$ under inclusion or ordinary old/new recognition and $(1-R)U_j$ under exclusion. Each familiarity interval receives its difference of Gaussian distribution functions, to which the mass of recollection is added if it is routed to the same category. This gives the same finite vector of confidence probabilities as thresholding the continuous familiarity independently of recollection.
 
 The normal integrals are inputs to this readout and are not computed by the package. `threshold_probability` has logistic noise, and at a fixed scale its tails generically differ from the Gaussian ones.
 
-With matched criteria and process probabilities across paired inclusion and exclusion conditions, the difference between their acceptance probabilities recovers $R$ at the corresponding boundary. Yonelinas reports departures from the model at some extremes, which qualify the empirical adequacy of this endpoint policy ([Yonelinas, 1994, pp. 1343–1345 and 1351–1353](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#yonelinas-1994)).
+With matched criteria and process probabilities across paired inclusion and exclusion conditions, the difference between their acceptance probabilities recovers $R$ at the corresponding boundary. Yonelinas reports departures from the model at some extremes, which qualify the empirical adequacy of this endpoint policy ([Yonelinas, 1994, pp. 1343–1345 and 1351–1353](https://doi.org/10.1037/0278-7393.20.6.1341)).
 
 ```qvr
 import std.data as D
@@ -101,7 +101,8 @@ define intercept(recollection : Real, separation : Real) : Real !{} =
     let line <- zroc(recollection, separation)
     return line[0]
 
-# The values printed in the text of Fig. 3: intercepts .80, 1.28 and 1.39,
+# The values that Yonelinas (1994, p. 1343) gives in the body text for
+# Fig. 3: intercepts .80, 1.28 and 1.39,
 # and slopes .79 and about .79 for the curves at (.33, .42) and (.5, .94).
 # The fit reproduces each within .015. The printed slope .58 at (.67, .42)
 # is not reproduced: the fit gives .613.
@@ -113,11 +114,11 @@ test "the z-transformed ROCs of Fig. 3 against the printed values" [numbers=floa
 
 ## Shiffrin and Steyvers 1997
 
-Retrieving Effectively from Memory (REM; Shiffrin and Steyvers, 1997) also uses an explicit list of occurrences, with positive integers for feature values and zero for an unfilled feature. Its match differs from the cubic echo of MINERVA 2. Let $G(v)=g(1-g)^{v-1}$ be the base rate that the system assigns to the value $v>0$. A coordinate of a trace contributes a factor of one if it is unfilled, $1-c$ for an observed mismatch, and $1-c+c/G(v)$ for a match at $v$, and the product across coordinates is the likelihood ratio $\lambda_i$ of image $i$.
+Retrieving Effectively from Memory (REM; [Shiffrin and Steyvers, 1997](https://doi.org/10.3758/BF03209391)) also uses an explicit list of occurrences, with positive integers for feature values and zero for an unfilled feature. Its match differs from the cubic echo of MINERVA 2. Let $G(v)=g(1-g)^{v-1}$ be the base rate that the system assigns to the value $v>0$. A coordinate of a trace contributes a factor of one if it is unfilled, $1-c$ for an observed mismatch, and $1-c+c/G(v)$ for a match at $v$, and the product across coordinates is the likelihood ratio $\lambda_i$ of image $i$.
 
 The odds are the mean of the likelihood ratios, which `pool` computes with unit contents before division by the number of images. Under REM.1, these odds assume unit prior odds and, under the hypothesis that the probe is old, one image of the same item that is equally likely to be any of the images. The response applies the same strict threshold at one, or the ordered confidence criteria with the same convention at a boundary.
 
-The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the distractor and $96883/18000$ for the target, and thus a correct rejection and a hit respectively ([Shiffrin and Steyvers, 1997, Eqs. 1–4, Fig. 1, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
+The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the distractor and $96883/18000$ for the target, and thus a correct rejection and a hit respectively ([Shiffrin and Steyvers, 1997, Eqs. 1–4, Fig. 1, and Appendix A](https://doi.org/10.3758/BF03209391)).
 
 ```qvr
 # The parameters of Fig. 1, with u* = .5 and two storage attempts per
@@ -175,7 +176,7 @@ test "Fig. 1 odds" [numbers=float64] =
 
 For a fixed finite set of studied feature vectors and test probes, the encoding law of REM.1 also has an exact finite quotient. At each coordinate, the quotient keeps zero and the feature values that can ever be compared, and it pools the remaining positive values into one symbol. An encoding attempt at an empty coordinate succeeds with probability $u^*$, in which case it copies the input with probability $c$ and otherwise draws from a geometric base rate. The pooled symbol receives the sum of the probabilities of all the values collapsed into it, and a filled coordinate retains its value.
 
-Any collapsed value at a queried coordinate always gives the same mismatch factor and receives the same later storage updates. These conditions give equality of both the transition law and the observation law, including the dependence across test probes that a shared store induces. The quotient holds for comparisons known in advance. An arbitrarily generated probe may itself have a value in the pooled tail, whose identity and base rate would then matter ([Shiffrin and Steyvers, 1997, Storage, Retrieval, and Appendix A](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
+Any collapsed value at a queried coordinate always gives the same mismatch factor and receives the same later storage updates. These conditions give equality of both the transition law and the observation law, including the dependence across test probes that a shared store induces. The quotient holds for comparisons known in advance. An arbitrarily generated probe may itself have a value in the pooled tail, whose identity and base rate would then matter ([Shiffrin and Steyvers, 1997, Storage, Retrieval, and Appendix A](https://doi.org/10.3758/BF03209391)).
 
 The code checks the quotient on the first two features of the two words of Fig. 1, with two storage attempts per feature, not on the four features of the figure, whose enumeration runs for about an hour. Two features still exercise the dependence that the shared store induces between the two test probes. A second distractor, which shares its first value with the target, exercises the case in which two probes share a value at a coordinate. A further test checks the law of one coordinate whose studied value is the value of both probes. A stored copy is then counted in the distractor's class, and the target's class has no mass. The expected values are our own enumeration of every stored image, not values from the source.
 
@@ -393,5 +394,9 @@ REM.4 thresholds the likelihood ratios of context features before pooling the wo
 
 The variants of Appendix B implement a different single-pass rule. A feature whose original ratio is $\ell$ contributes $\ell/(b\ell+1-b)$, and images are filtered both by likelihood and by the number of represented shared coordinates before pooling. This attenuates rare matches even when the original context selection would accept the image.
 
-The exact quotient over feature comparisons applies to the fixed design of REM.1. A port of the full study policy of REM.3 or REM.5, and fits for the other variants, remain open ([Shiffrin and Steyvers, 1997, pp. 154–157 and Appendix B](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#shiffrin-and-steyvers-1997)).
+The exact quotient over feature comparisons applies to the fixed design of REM.1. A port of the full study policy of REM.3 or REM.5, and fits for the other variants, remain open ([Shiffrin and Steyvers, 1997, pp. 154–157 and Appendix B](https://doi.org/10.3758/BF03209391)).
 
+## References
+
+- Shiffrin, R. M., & Steyvers, M. (1997). A model for recognition memory: REM—retrieving effectively from memory. *Psychonomic Bulletin & Review*, 4(2), 145–166. [doi:10.3758/BF03209391](https://doi.org/10.3758/BF03209391)
+- Yonelinas, A. P. (1994). Receiver-operating characteristics in recognition memory: Evidence for a dual-process model. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, 20(6), 1341–1354. [doi:10.1037/0278-7393.20.6.1341](https://doi.org/10.1037/0278-7393.20.6.1341)

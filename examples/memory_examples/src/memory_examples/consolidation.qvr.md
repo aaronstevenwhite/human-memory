@@ -1,6 +1,6 @@
 ---
 title: "Synaptic cascades and systems consolidation"
-description: "Checked reductions of the synaptic cascade of Fusi, Drew and Abbott (2005) and of the simplified consolidation model of McClelland, McNaughton and O'Reilly (1995)."
+description: "Checked reductions of the synaptic cascade of Fusi, Drew, and Abbott (2005) and of the simplified consolidation model of McClelland, McNaughton, and O'Reilly (1995)."
 ---
 
 A claim that a published model of consolidation reduces to the operations of `memory_mechanisms` can be checked only for a stated variant, with its state, its parameters and the observation fixed. This page works two rows of the coverage table for [consolidation and neural mechanisms](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/coverage/consolidation.qvr.md): the synaptic cascade of [Fusi et al. (2005)](https://doi.org/10.1016/j.neuron.2005.02.001), stated as a weighted relation over the states of a synapse, and the simplified model of Complementary Learning Systems of [McClelland et al. (1995)](https://doi.org/10.1037/0033-295X.102.3.419), taken from [`memory_mechanisms.forgetting`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/forgetting.qvr.md#two-stores). Each section gives the derivation and then the block that tests it, and the tests check the stated values at the parameters beside them without fitting either model to data.

@@ -13,7 +13,7 @@ Let a model have states $s$, and let it respond to an input $i$ with a response 
 
 $$K(s', a \mid s, i).$$
 
-The two are given jointly because they are usually dependent, as when recalling a word changes what is recalled next. With finitely many states and inputs, the next-state probabilities that $K$ determines are those of a probabilistic automaton in the sense of [Rabin (1963)](https://doi.org/10.1016/S0019-9958(63)90290-0), to which $K$ adds a response at each step.
+The two are given jointly because they are usually dependent, as when recalling a word changes what is recalled next. With finitely many states and inputs, the next-state probabilities that $K$ determines are those of a probabilistic automaton in the sense of [Rabin (1963)](https://doi.org/10.1016/S0019-9958%2863%2990290-0), to which $K$ adds a response at each step.
 
 Whatever the model, what an experiment needs from it is the probability of a record. `Recorded` is the signature of that operation: a family `Record` of records and their `probability`. A record that the model cannot produce has probability zero. `Mass(R)` sums the probabilities of a list of records, which gives the probability of any condition on a record whose records can be listed, such as the condition that the task was still running when the record ended.
 
@@ -295,4 +295,4 @@ test "a task whose totals differ between two responses keeps the obligation when
 
 ## References
 
-- Rabin, M. O. (1963). Probabilistic automata. *Information and Control*, 6(3), 230–245. [doi:10.1016/S0019-9958(63)90290-0](https://doi.org/10.1016/S0019-9958(63)90290-0)
+- Rabin, M. O. (1963). Probabilistic automata. *Information and Control*, 6(3), 230–245. [doi:10.1016/S0019-9958(63)90290-0](https://doi.org/10.1016/S0019-9958%2863%2990290-0)
