@@ -9,7 +9,9 @@ In the Contextual Inference (COIN) model of Heald et al., a latent context deter
 
 Extend a parent component ending in context $i$ by each choice $j$, multiplying its weight by $\Pi_{ij}\Phi_{j,q}$ for the observed cue $q$, and normalize jointly over parents and choices. Before feedback, the commanded compensation is the weighted mean of the active $m_j^-$. After numeric feedback $y$, multiply the weight of each extended component by the normal density with mean $m_j^-$ and variance $V_j^-+R$, normalize again, and update only the active coordinate with $K_j=V_j^-/(V_j^-+R)$, $m_j^+=m_j^-+K_j(y-m_j^-)$, and $V_j^+=(1-K_j)V_j^-$. On a channel trial, skip both the feedback weight and the measurement update.
 
-Composition of branches and weighted pooling give the exact motor command and the exact law of belief conditional on the history for this finite filter with fixed parameters, provided that the caller supplies the Gaussian densities and the numeric feedback. Collapsing the context histories can lose the dependence between the mean of a state and its assignment probability ([Heald et al., 2021, Methods Eqs. 3–6, 11–17 and SI Eqs. S14–S18, Algs. 2–3](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
+Composition of branches and weighted pooling give the exact motor command and the exact law of belief conditional on the history for this finite filter with fixed parameters, provided that the caller supplies the Gaussian densities and the numeric feedback. The first block states the filter in two ways. One keeps a component for every history of contexts, and the other is a program over trials, `coin`, which draws the context of each trial, observes the cue from that context, and scores the feedback by the evidence of the active memory. A test checks that the weight of the program is the evidence of the filter over histories.
+
+Collapsing the context histories can lose the dependence between the mean of a state and its assignment probability ([Heald et al., 2021, Methods Eqs. 3–6, 11–17 and SI Eqs. S14–S18, Algs. 2–3](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
 
 ```qvr
 import std.weights as Weights
@@ -286,7 +288,7 @@ test "single-trial learning against K e gamma . psi" [numbers=float64] =
     expect single_trial(1) == 0.13270668689380275995 within 1e-12
 ```
 
-The sticky Chinese restaurant franchise for context transitions and the corresponding franchise for cues give finite categorical prior branches on a finite horizon. Keep the occupied tables, the identities that they serve, and separate counts of considered identities for the cases wherein stickiness overrides an assignment. Each new identity can be represented by the next unused label. This preserves the joint prior on partitions, by induction over table updates.
+The sticky Chinese restaurant franchise for context transitions and the corresponding franchise for cues give finite categorical prior branches on a finite horizon. Keep the occupied tables, the identities that they serve, and separate counts of considered identities for the cases wherein stickiness overrides an assignment. Each new identity can be represented by the next unused label. This preserves the joint prior on partitions, by induction over table updates. One test of the block below checks the update for one customer, starting from a restaurant with two tables: a new table takes the next slot of its restaurant, and a customer who joins a table adds to its count and ignores the considered context and the override.
 
 ```qvr
 object Table : FinSet 4

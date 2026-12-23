@@ -27,7 +27,7 @@ The following table lists the members in the order of the workspace manifest, wi
 | --- | --- | --- |
 | [`memory_mechanisms`](packages/memory_mechanisms/README.md) | Associations, traces, temporal context, interference, motor adaptation, and response rules, as separate operations from which a model of memory is assembled. | None |
 | [`interaction`](packages/interaction/README.md) | The probability of every record that a model can produce in a task, including a task that responds to the participant. A finite model and task are stated as Markov relations whose join gives that probability, and a program gives it as its weight for continuous and timed models. | None |
-| [`cognitive_interface`](packages/cognitive_interface/README.md) | Events with occurrence and availability times, and timed models that connect models of parsing, memory and vision using only available information. | None |
+| [`cognitive_interface`](packages/cognitive_interface/README.md) | Events with occurrence and availability times, and timed models that connect models of parsing, memory, and vision using only available information. | None |
 
 Each of the three packages depends only on the standard library of Quivers. `interaction` computes the probability of a record but supplies no task and no memory model, which a client writes. `cognitive_interface` fixes how times and availability are represented and makes no claim about what a linked model represents.
 

@@ -662,6 +662,8 @@ A quadrature $\sum_i w_iG_B(\kappa_i)$ with nonnegative weights approximates VP.
 
 The change-localization experiment has a different observer. With the two noisy displays and the precision at each location held fixed, the uniform prior over a single change and the likelihood ratios of S18–S23 give the same winning location under a common rule for the maximum and for ties. Predicting accuracy further requires the model's integration over what was encoded and over the noisy measurements. In particular, low precision can generate nearly uniform reports even for an encoded item, and so a uniform component by itself can leave failures of encoding and weak encodings empirically unresolved ([van den Berg et al., 2012, Figs. 2–5 and supporting information](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#van-den-berg-et-al-2012)).
 
+The block below states the slots mixture and slots plus averaging as instances of one signature, `ReportLaw`, and the variable-precision law beside them. Its tests compare the bin masses of the two instances with independent quadrature and a numerical convolution, at one setting of the parameters and at a second setting away from it, and the variable-precision law with an independent integral over precision. The host check `checks/test_report_references.py` recomputes each stated bin mass of the two instances at 40 digits.
+
 
 ```qvr
 # Eight response bins of width pi/4 on [-pi, pi).

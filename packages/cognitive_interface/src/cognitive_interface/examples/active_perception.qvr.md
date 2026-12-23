@@ -13,6 +13,8 @@ A report with value 10 describes time 0 but arrives at time 2, and a report with
 
 Because the times are real, Quivers tests that equation for both instances at generated times when it loads them. The test of repeated cuts checks it on one pair of times for each, in both orders of nesting, and two properties check it at every pair of five times, including equal times, which generated times rarely give. The observers then evaluate the restricted history by summing the reports or by multiplying the rate by the restricted duration.
 
+Both instances use real time as their clock. A property checks with [`Order`](../../cognitive_interface.qvr.md#events-and-availability) that real time orders its times as a total preorder, at every triple of four times. Two tests show what `Order` counts for relations that are not clocks. A strict order of times fails reflexivity at every time, so it has one failure at three distinct times and two at three equal times, where totality fails as well. A cyclic order of three times, in which each time is before itself and the next, is reflexive and total, and it has one failure of transitivity around the cycle.
+
 ## A viewer whose gaze sets the delay of the next picture
 
 A viewer sees a scene and looks at a near location with probability $1/4$ or a far one with probability $3/4$. The next picture becomes available after a delay that is uniform up to $1$ unit after a near gaze and up to $3$ after a far one, and the viewer reports how much time has passed. The task is thus part of the viewer's program: the program observes the gaze, and it observes the time between the availabilities of the scene and the next picture, which it reads from its inputs, under the law that the gaze sets. A record of the viewer is its gaze and whether the next picture was seen.
@@ -29,7 +31,7 @@ The first block tests a scene whose availability precedes its occurrence, which 
 
 The viewer's program composes two steps, the gaze and then the delay that depends on it, which is the [sequential composition](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) of `interaction`. A frame that arrives later than the gaze allows, or a record that does not fit its inputs, has probability zero, which tests check. The viewer also gives probability zero to inputs of the wrong kind, and the last test of the first block checks this for two scenes, two frames, a frame followed by a scene, and a frame alone.
 
-The first block below defines the two instances and the viewer, followed by ten tests and the two properties. The second defines the four tests of the clock conditions.
+The first block below defines the two instances and the viewer, followed by twelve tests and three properties. The second defines the four tests of the clock conditions.
 
 ```qvr
 import std.data as D

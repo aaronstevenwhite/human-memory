@@ -21,6 +21,8 @@ $$P(Y = r) = P(Y \geq r) - P(Y \geq r + 1).$$
 
 `Ordinal(location, spread, criteria)` declares this family over the ratings $0, \ldots, K$. Its `log_density` computes the difference of the two tail probabilities, and its `sample` draws the evidence and returns its `rating`. Since the two members are written separately, the host check `checks/test_declared_families.py` compares draws of the sampler with the mass, and sums the mass to one, at three settings of the location and spread. As the spread goes to zero, the law concentrates on the rating of $\mu$, which a property below checks at four scores with a spread of $10^{-6}$.
 
+`Point(value)` declares the law of a rating that the evidence fixes, with all its mass at `value`. A program observes a rating from it when the values that the program has drawn determine the rating, as the REM and MINERVA 2 programs of [`memory_mechanisms.recognition`](recognition.qvr.md) do.
+
 ## Choosing among alternatives
 
 A rule for choosing among $n$ alternatives maps their strengths, under parameters of its own, to a probability for each alternative. `ChoiceRule` is the signature of such rules, and the module gives two instances.
@@ -150,7 +152,7 @@ test "an activation at the threshold is retrieved with probability one half" [nu
     expect threshold_probability(1.0, 1.0, 0.5) == 0.5 within 1e-15
 ```
 
-The law of a rating is checked against the standard normal distribution function: with evidence of mean $1/2$ and standard deviation 1 and criteria 0 and 1, the three ratings have probabilities $\Phi(-1/2)$, $\Phi(1/2) - \Phi(-1/2)$ and $\Phi(-1/2)$. With a spread of $10^{-6}$, every score away from the criteria receives its own rating with probability 1.
+The law of a rating is checked against the standard normal distribution function: with evidence of mean $1/2$ and standard deviation 1 and criteria 0 and 1, the three ratings have probabilities $\Phi(-1/2)$, $\Phi(1/2) - \Phi(-1/2)$ and $\Phi(-1/2)$. With a spread of $10^{-6}$, every score away from the criteria receives its own rating with probability 1. The point law is checked, with no tolerance, to put mass one on its value and mass zero on the ratings beside it.
 
 ```qvr
 program rated(location : Real, spread : Real, response : Int) : Trial -> Trial

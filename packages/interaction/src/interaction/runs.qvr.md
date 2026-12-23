@@ -17,9 +17,11 @@ A record that the model and the task cannot produce together has probability exa
 
 ## The attempts task
 
-A person attempts an item until they succeed. An attempt succeeds with a probability $p$, which `Attempts(Q)` reads from a module `Q : AttemptRate`, and `Quarter` sets $p = 1/4$. The task offers an attempt at the start and after each failure, and once the person has succeeded it offers an idle input, to which the model responds with `nothing`. The model has one state and answers each input independently of the earlier ones; the task has two states, `open` and `closed`.
+A person attempts an item until they succeed. An attempt succeeds with a probability $p$, which `Attempts(Q)` reads from a module `Q : AttemptRate`, and `Quarter` sets $p = 1/4$. The task offers an attempt at the start and after each failure, and once the person has succeeded it offers an idle input, to which the model responds with `nothing`. The model has one state and answers each input independently of the earlier ones, and the task has two states, `open` and `closed`.
 
-The following block declares the rate, the session and its run at $p = 1/4$.
+No definition checks that $p$ lies in $[0, 1]$. A rate above one gives the failure arc a negative weight, which the relation refuses when it runs, and the [package checks](../../checks/test_refusals.py) require that refusal at a rate of $3/2$. They also require an error for a record with a symbol outside the response alphabet and for a record of 4000 symbols, which exceeds the limits of `std.strings`, and they require the empty record and a record of 2000 symbols to run.
+
+The following block declares the rate, the session, and its run at $p = 1/4$.
 
 ```qvr
 import interaction as K
@@ -76,6 +78,8 @@ export module AttemptRuns = K.Run(Attempts(Quarter))
 ## Examples
 
 With a horizon of three, the task ends on the first attempt with probability $1/4$, on the second with $\frac34 \cdot \frac14 = 3/16$, and on the third with $(\frac34)^2 \cdot \frac14 = 9/64$, the geometric law of the first success. The remaining $(\frac34)^3 = 27/64$ is the truncated record of three failures, after which the task would offer a fourth attempt. The four records have total probability one. At $p = 1/2$ the same records have probabilities $1/2$, $1/4$ and, for three failures, $1/8$. A success followed by a failure, a failure followed by `nothing`, and a success followed by two failures cannot occur, and each has probability zero.
+
+The property checks that the attempts task at $p = 1/4$ keeps the [obligation](../interaction.qvr.md#models) of a session. It evaluates the gap at every pair of words of one or two responses that differ in the last response and at every offered word of that length, and it requires a gap of exactly zero.
 
 ```qvr
 module Records = K.Mass(AttemptRuns)

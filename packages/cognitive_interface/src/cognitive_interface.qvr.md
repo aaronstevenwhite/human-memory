@@ -1,6 +1,6 @@
 ---
 title: "Interfaces between cognitive models"
-description: "Clocks, events with occurrence and availability times, and processes that connect parsing, memory, and vision models using only available information."
+description: "Clocks and their order law, events with occurrence and availability times, and processes evaluated on the history available at a time."
 ---
 
 Two cognitive models must share some conventions before the output of one can be the input of the other. Models of parsing, memory, and vision represent different things, but each receives information over time and produces something that others can use. This module states a clock and a distinction between when something happened and when it became known, on which such models must agree.
@@ -9,11 +9,13 @@ Two cognitive models must share some conventions before the output of one can be
 
 An `Event` records when something occurred, when it became available to the model, and what it was. The two times differ, for instance, when a memory of an earlier event is retrieved. `Clock` is the signature of a clock: a type of times and an operation `before` that states whether one time is at or before another, so any ordered set of times can be used. `Payload` is the signature of what events report.
 
+Every instance of `Clock` must order its times as a [total preorder](https://en.wikipedia.org/wiki/Total_preorder), that is, `before` must be reflexive, total, and transitive. `EventPrefix.earlier` and the `Admitted` module of [`cognitive_interface.finite`](cognitive_interface/finite.qvr.md) assume this law. `Order(K)` counts its failures at three times $s$, $t$, and $u$, namely reflexivity at $s$, totality at $s$ and $t$, and transitivity through $s$, $t$, and $u$. A total preorder has no failure at any three times.
+
 The prefix of a history $h$ at time $t$ is the list of its events that are available at $t$,
 
 $$h|_t = \{ e \in h : \mathrm{available}(e) \leq t \},$$
 
-in their original order. For instance, a report that describes time 0 and arrives at time 2 first enters the history available to the model at time 2, and both of its times are preserved. The prefix consults only the availability time, and it applies whatever relation the clock gives without checking that the relation is an order.
+in their original order. For instance, a report that describes time 0 and arrives at time 2 first enters the history available to the model at time 2, and both of its times are preserved. The prefix consults only the availability time, and it applies whatever relation the clock gives without checking that the relation is an order. That check is `Order`.
 
 ## Processes
 
@@ -33,7 +35,7 @@ For a list filtered by availability on a totally ordered clock, a report survive
 
 The equation is the law of the signature. When Quivers loads an instance whose carriers are finite and enumerable, it checks the equation exhaustively, and for an instance over real time it tests the equation at generated times and histories.
 
-`EventPrefix(K, V)` is the instance for lists of events: its histories are lists of events with times of the clock `K` and values of `V`, its restriction is the prefix above, and its `earlier` is the earlier of two times under `K.before`. `Observe` takes any instance of `HistoryCut`, and the `at` operation of the resulting module restricts a history to a time with the instance's restriction and then evaluates the result with the evaluator that the caller passes. The instance determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator. The next block declares the signatures, the instance for events, and `Observe`.
+`EventPrefix(K, V)` is the instance for lists of events: its histories are lists of events with times of the clock `K` and values of `V`, its restriction is the prefix above, and its `earlier` is the earlier of two times under `K.before`. `Observe` takes any instance of `HistoryCut`, and the `at` operation of the resulting module restricts a history to a time with the instance's restriction and then evaluates the result with the evaluator that the caller passes. The instance determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator. The next block declares the signatures, `Order`, the instance for events, and `Observe`.
 
 ```qvr
 import std.data as D
@@ -100,4 +102,4 @@ export module Observe(H : HistoryCut)
         evaluate(through, inputs)
 ```
 
-The [example of active perception](cognitive_interface/examples/active_perception.qvr.md) applies these definitions to a list of reports and to a continuous signal, and its tests check the equation on cuts of each. [`cognitive_interface.finite`](cognitive_interface/finite.qvr.md) connects a model to an experiment.
+The [example of active perception](cognitive_interface/examples/active_perception.qvr.md) applies these definitions to a list of reports and to a continuous signal, and its tests check the equation on cuts of each and the order law of real time. [`cognitive_interface.finite`](cognitive_interface/finite.qvr.md) connects a model to an experiment.
