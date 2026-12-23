@@ -302,12 +302,26 @@ module StrictTime : C.Clock
 
 module StrictOrder = C.Order(StrictTime)
 
+# Three times on a cycle, each before itself and the next: reflexive and
+# total, but not transitive, so not a clock for the cuts either.
+module CyclicTime : C.Clock
+    export family Time : Type = Int
+    export define before(s : Int, t : Int) : Bool !{} =
+        return (t - s + 3) % 3 <= 1
+
+module CyclicOrder = C.Order(CyclicTime)
+
 property "real time orders its times as a total preorder" forall (s : Real in [-1, 0, 1/2, 3], t : Real in [-1, 0, 1/2, 3], u : Real in [-1, 0, 1/2, 3]) =
     expect RealOrder.failures(s, t, u) == 0 exactly
 
 test "a strict order of times fails reflexivity at every time" =
     expect StrictOrder.failures(0.0, 1.0, 2.0) == 1 exactly
     expect StrictOrder.failures(1.0, 1.0, 1.0) == 2 exactly
+
+test "a cyclic order of three times fails transitivity around the cycle" =
+    expect CyclicOrder.failures(0, 1, 2) == 1 exactly
+    expect CyclicOrder.failures(0, 2, 1) == 0 exactly
+    expect CyclicOrder.failures(1, 1, 1) == 0 exactly
 
 property "two cuts of the reports keep the reports of one cut at the earlier time" forall (s : Real in [0, 1, 3/2, 2, 3], t : Real in [0, 1, 3/2, 2, 3]) =
     expect reports_nest(s, t)

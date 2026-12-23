@@ -235,8 +235,34 @@ test "a task that reads the response to its own offer breaks the run formula" [n
     expect PeekingRuns.probability("x") == 1.0 within 1e-15
     expect PeekingRuns.probability("y") == 1.0 within 1e-15
 
+# A task that offers `left` after either response but weighs the response
+# `y` by one half: its totals differ between the two responses, and the
+# offer has the same conditional probability after each.
+module Halving : Session
+    export object Input : {left, right}
+    export object Response : {x, y}
+
+    export relation answer [algebra=markov]
+        input Input
+        output Response
+        state ready
+        initial ready [weight=1.0]
+        arc ready -> ready [labels=(left, x), weight=1.0]
+        arc ready -> ready [labels=(right, y), weight=1.0]
+        final ready [weight=1.0]
+
+    export relation task [algebra=markov]
+        input Response
+        output Input
+        state open
+        initial open [weight=1.0]
+        arc open -> open [labels=(x, left), weight=1.0]
+        arc open -> open [labels=(y, left), weight=0.5]
+        final open [weight=1.0]
+
 module PeekingObligation = Obligation(Peeking)
 module OfferingObligation = Obligation(Offering)
+module HalvingObligation = Obligation(Halving)
 
 test "the obligation fails for the task that reads the response to its offer" [numbers=float64] =
     expect PeekingObligation.gap("x", "y", "left") == 1.0 within 0
@@ -245,6 +271,12 @@ test "the obligation fails for the task that reads the response to its offer" [n
     expect OfferingObligation.gap("x", "y", "right") == 0.0 within 0
     expect OfferingObligation.gap("x x", "x y", "left left") == 0.0 within 0
     expect OfferingObligation.gap("y x", "y y", "left left") == 0.0 within 0
+
+test "a task whose totals differ between two responses keeps the obligation when it offers the same word after each" [numbers=float64] =
+    expect HalvingObligation.total("x") == 1.0 within 0
+    expect HalvingObligation.total("y") == 0.5 within 0
+    expect HalvingObligation.gap("x", "y", "left") == 0.0 within 0
+    expect HalvingObligation.gap("x", "y", "right") == 0.0 within 0
 ```
 
 ## References
