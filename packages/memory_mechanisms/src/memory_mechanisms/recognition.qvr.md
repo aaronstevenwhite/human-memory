@@ -247,8 +247,7 @@ export program stores(p : RemParams, studied : Int, probe : Int, class : Int) : 
             marginalize hit : Flag <- Categorical(probs=drawn)
                 let matched = (copied == 1 && studied == probe) || (copied == 0 && hit == 1)
                 let reached = select(filled == 0, 0, select(matched, 1, 2))
-                let outcome = for r : Fin 3. select(r == reached, 1.0, 0.0)
-                observe class <- Categorical(probs=outcome)
+                observe class <- C.Point(value=reached)
     return class
 
 define stored_weight(p : RemParams, studied : Int, probe : Int, class : Int) : Int * LogWeight !{} =

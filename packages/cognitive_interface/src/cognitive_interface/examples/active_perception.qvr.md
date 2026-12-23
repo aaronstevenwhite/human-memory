@@ -292,6 +292,23 @@ test "repeated cuts retain the earlier history in both representations" =
     expect report_cuts()
     expect signal_cuts()
 
+module RealOrder = C.Order(RealTime)
+
+# Times strictly before others: not reflexive, so not a clock for the cuts.
+module StrictTime : C.Clock
+    export family Time : Type = Real
+    export define before(s : Real, t : Real) : Bool !{} =
+        return s < t
+
+module StrictOrder = C.Order(StrictTime)
+
+property "real time orders its times as a total preorder" forall (s : Real in [-1, 0, 1/2, 3], t : Real in [-1, 0, 1/2, 3], u : Real in [-1, 0, 1/2, 3]) =
+    expect RealOrder.failures(s, t, u) == 0 exactly
+
+test "a strict order of times fails reflexivity at every time" =
+    expect StrictOrder.failures(0.0, 1.0, 2.0) == 1 exactly
+    expect StrictOrder.failures(1.0, 1.0, 1.0) == 2 exactly
+
 property "two cuts of the reports keep the reports of one cut at the earlier time" forall (s : Real in [0, 1, 3/2, 2, 3], t : Real in [0, 1, 3/2, 2, 3]) =
     expect reports_nest(s, t)
 

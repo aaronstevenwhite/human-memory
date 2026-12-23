@@ -21,6 +21,7 @@ The test gives all twelve probabilities for the four kinds of trial, with $P = 1
 import std.weights as Weights
 import std.math as M
 import interaction as I
+import memory_mechanisms.choice as C
 
 object Trial : FinSet 1
 object Gate : FinSet 2
@@ -76,8 +77,7 @@ program tree(p : Real, m : Real, g : Real, c : Real, guess : Real, target : Bool
                         let made <- intends(ready, known, guessing, target)
                         let reported <- says_match(seen, match_guess, matches)
                         let leaf = select(made, 0, select(reported, 1, 2))
-                        let law = for r : Fin 3. select(int(r) == leaf, 1.0, 0.0)
-                        observe outcome <- Categorical(probs=law)
+                        observe outcome <- C.Point(value=leaf)
     return outcome
 
 define weigh_tree(params : Parameters, target : Bool, matches : Bool, outcome : Int) : Int * LogWeight !{} =

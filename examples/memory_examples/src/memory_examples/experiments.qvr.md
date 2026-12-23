@@ -43,9 +43,6 @@ define reported(keep : Bool[Fin 1, Fin 2]) : Int !{} =
     let evidence <- Rec.intensity[1, 2]([[1.0, 1.0]], keep, [1.0, 1.0])
     C.rating[1](evidence, [0.5])
 
-define one_hot(report : Int) : Real[Fin 2] !{} =
-    return for j : Fin 2. select(int(j) == report, 1.0, 0.0)
-
 # The study trial draws the mask from its law, with each feature stored
 # with probability 1/2, and is summed out; both probes read the trace that
 # it stored, and the record gives the two ratings.
@@ -53,8 +50,7 @@ program recognition(law : Real[Fin 4], keeps : Bool[Fin 4, Fin 1, Fin 2], respon
     marginalize mask : Mask <- Categorical(probs=law)
         let keep = keeps[mask]
         let report <- reported(keep)
-        let ratings <- one_hot(report)
-        observe responses : Probe <- Categorical(probs=ratings)
+        observe responses : Probe <- C.Point(value=report)
     let first = responses[0]
     return first
 
@@ -106,33 +102,32 @@ define compensations() : Real[Fin 2] !{} =
 
 # The record of a horizon of k clamp trials is the trial on which the
 # experiment stopped, or 2 if it is still running after the k-th trial.
-define stop_law[k : Nat]() : Real[Fin 3] !{} =
+define stop_trial[k : Nat]() : Int !{} =
     let path <- clamped[k]()
-    let first = min(for t : Fin k. select(not path[t].active, int(t), 2))
-    return for j : Fin 3. select(int(j) == first, 1.0, 0.0)
+    return min(for t : Fin k. select(not path[t].active, int(t), 2))
 
-program stopping(stopped : Int, law : Real[Fin 3]) : Trial -> Trial
-    observe stopped <- Categorical(probs=law)
+program stopping(stopped : Int, first : Int) : Trial -> Trial
+    observe stopped <- C.Point(value=first)
     return stopped
 
-define weigh_stop(stopped : Int, law : Real[Fin 3]) : Int * LogWeight !{} =
+define weigh_stop(stopped : Int, first : Int) : Int * LogWeight !{} =
     handle score with Weights.weigh[Int] in
-        stopping(stopped, law)
+        stopping(stopped, first)
 
 # The clamp experiment with a horizon of two trials and of one, each as a
 # source of records: a record is the trial on which the experiment stopped.
 module TwoClamps : I.Recorded
     export family Record : Type = Int
     export define probability(stopped : Int) : Real !{} =
-        let law <- stop_law[2]()
-        let run <- weigh_stop(stopped, law)
+        let first <- stop_trial[2]()
+        let run <- weigh_stop(stopped, first)
         return exp(weight_value(run[1]))
 
 module OneClamp : I.Recorded
     export family Record : Type = Int
     export define probability(stopped : Int) : Real !{} =
-        let law <- stop_law[1]()
-        let run <- weigh_stop(stopped, law)
+        let first <- stop_trial[1]()
+        let run <- weigh_stop(stopped, first)
         return exp(weight_value(run[1]))
 
 test "a response-contingent clamp ends after the rebound is recorded" [numbers=float64] =

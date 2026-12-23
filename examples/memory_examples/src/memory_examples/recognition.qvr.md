@@ -16,6 +16,7 @@ With matched criteria and process probabilities across paired inclusion and excl
 ```qvr
 import std.data as D
 import memory_mechanisms.association as A
+import memory_mechanisms.choice as C
 import memory_mechanisms.recognition as Rec
 import std.weights as Weights
 
@@ -205,8 +206,7 @@ program two_probe_stores(p : Rec.RemParams, studied : Int, d : Int, t : Int, cla
         marginalize copied : Flag <- Categorical(probs=copy)
             marginalize value : Drawn <- Categorical(probs=values)
                 let reached = select(filled == 0, 0, select(copied == 1, copied_class, value + 1))
-                let outcome = for r : Fin 4. select(r == reached, 1.0, 0.0)
-                observe class <- Categorical(probs=outcome)
+                observe class <- C.Point(value=reached)
     return class
 
 define two_probe_weight(p : Rec.RemParams, studied : Int, d : Int, t : Int, class : Int) : Int * LogWeight !{} =
@@ -247,8 +247,8 @@ program study_and_test(first : Real[Fin 2, Fin 4], second : Real[Fin 2, Fin 4], 
                     let odds_t = 0.5 * (against_t[0, a] * against_t[1, b] + against_t[0, c] * against_t[1, e])
                     let rejects = select(odds_d < 1.0, 1, 0)
                     let accepts = select(odds_t > 1.0, 1, 0)
-                    let outcome = for r : Fin 4. select(r / 2 == rejects && r % 2 == accepts, 1.0, 0.0)
-                    observe record <- Categorical(probs=outcome)
+                    let reached = 2 * rejects + accepts
+                    observe record <- C.Point(value=reached)
     return record
 
 define tested(first : Real[Fin 2, Fin 4], second : Real[Fin 2, Fin 4], against_d : Real[Fin 2, Fin 4], against_t : Real[Fin 2, Fin 4], record : Int) : Int * LogWeight !{} =

@@ -38,10 +38,28 @@ The equation is the law of the signature. When Quivers loads an instance whose c
 ```qvr
 import std.data as D
 
-#! A type of times and whether one time is at or before another.
+#! A type of times and whether one time is at or before another. Every
+#! instance must order its times as a total preorder: `before` is
+#! reflexive, total and transitive, which `EventPrefix.earlier` and
+#! `finite.Admitted` assume. `Order(K)` counts the failures of the law.
 export signature Clock
     family Time : Type
     define before(s : Time, t : Time) : Bool !{}
+
+#! The failures of the order law of a clock at three times: reflexivity at
+#! s, totality at s and t, and transitivity through s, t and u. A total
+#! preorder has none at any three times.
+export module Order(K : Clock)
+    export define failures(s : K.Time, t : K.Time, u : K.Time) : Int !{} =
+        let same <- K.before(s, s)
+        let forward <- K.before(s, t)
+        let backward <- K.before(t, s)
+        let onward <- K.before(t, u)
+        let through <- K.before(s, u)
+        let reflexive = select(same, 0, 1)
+        let total = select(forward || backward, 0, 1)
+        let transitive = select(forward && onward && not through, 1, 0)
+        return reflexive + total + transitive
 
 #! What an event reports.
 export signature Payload
