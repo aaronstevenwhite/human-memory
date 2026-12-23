@@ -27,6 +27,26 @@ ROWS = {
 }
 
 
+def curve(parameters: tuple[str, str, str, str], times: tuple[int, ...]) -> list[Decimal]:
+    """Return the MCM savings at the printed parameters.
+
+    Parameters
+    ----------
+    parameters : tuple[str, str, str, str]
+        mu1, a1, mu2 and a2 as Table 5 prints them, with time in seconds.
+    times : tuple[int, ...]
+        The retention intervals in seconds.
+
+    Returns
+    -------
+    list[Decimal]
+        $Q(t) = \\mu_1 e^{-a_1 t} + \\mu_1 \\mu_2 (e^{-a_2 t} - e^{-a_1 t}) / (a_1 - a_2)$
+        at each interval.
+    """
+    mu1, a1, mu2, a2 = (Decimal(value) for value in parameters)
+    return [mu1 * (-a1 * t).exp() + mu1 * mu2 * ((-a2 * t).exp() - (-a1 * t).exp()) / (a1 - a2) for t in times]
+
+
 def deviation(parameters: tuple[str, str, str, str], savings: tuple[float, ...], times: tuple[int, ...]) -> Decimal:
     """Return the summed squared deviation of the MCM savings from the data.
 
@@ -45,10 +65,8 @@ def deviation(parameters: tuple[str, str, str, str], savings: tuple[float, ...],
         $\\sum_t (Q(t) - Q_{obs}(t))^2$ with
         $Q(t) = \\mu_1 e^{-a_1 t} + \\mu_1 \\mu_2 (e^{-a_2 t} - e^{-a_1 t}) / (a_1 - a_2)$.
     """
-    mu1, a1, mu2, a2 = (Decimal(value) for value in parameters)
     total = Decimal(0)
-    for t, observed in zip(times, savings, strict=True):
-        q = mu1 * (-a1 * t).exp() + mu1 * mu2 * ((-a2 * t).exp() - (-a1 * t).exp()) / (a1 - a2)
+    for q, observed in zip(curve(parameters, times), savings, strict=True):
         total += (q - Decimal(str(observed))) ** 2
     return total
 
@@ -87,3 +105,30 @@ def test_ebbinghaus_tolerance_separates_the_intervals() -> None:
     parameters, savings, printed, tolerance = ROWS["Ebbinghaus"]
     gap = deviation(parameters, savings, REPORTED) - Decimal(printed)
     assert gap > 5 * Decimal(tolerance), gap
+
+
+@pytest.mark.parametrize("study", list(ROWS))
+def test_stated_curve(study: str) -> None:
+    """Check the curve the module states for a row against the 40-digit savings.
+
+    Parameters
+    ----------
+    study : str
+        The column of Table 5.
+
+    Raises
+    ------
+    AssertionError
+        If the module does not state the row's curve at the seven nominal
+        intervals, or a stated value is more than 1e-15 from the savings at
+        the printed parameters.
+    """
+    parameters = ROWS[study][0]
+    prefix = f"expect printed_curve({study}) == ["
+    stated = [line.strip() for line in SOURCE.read_text(encoding="utf-8").splitlines() if line.strip().startswith(prefix)]
+    assert len(stated) == 1, stated
+    values = [Decimal(value) for value in stated[0][len(prefix):].split("]")[0].split(", ")]
+    expected = curve(parameters, NOMINAL)
+    assert len(values) == len(expected)
+    for value, exact in zip(values, expected, strict=True):
+        assert abs(value - exact) <= Decimal("1e-15"), (study, value, exact)

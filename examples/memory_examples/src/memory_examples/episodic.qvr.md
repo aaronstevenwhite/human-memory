@@ -321,6 +321,17 @@ define omitted(module S : Search, start : Int, eta : Real) : Bool !{} =
 property "the feature-space recurrence keeps the item, the latency and the stopping strength" [numbers=float64] forall (start : Int in [0, 1], eta : Real in [4.0, 5.0, 8.0, 20.0]) =
     expect outcome(FeatureSpace, start, eta) == outcome(ContextSpace, start, eta) within 1e-12
 
+# The first update has no update before it, so it does not converge even
+# when its features equal the ones the search starts from: a search that
+# starts at uniform features moves on, and its stopping strength stays zero.
+define first_update_strength(features : Real[Fin 4]) : Real !{} =
+    let start <- searching(features, features)
+    let next <- advance(start, features, features, 0)
+    return next.strength
+
+test "the first update of a search does not converge" [numbers=float64] =
+    expect first_update_strength([0.25, 0.25, 0.25, 0.25]) == 0.0 within 0
+
 # A report at convergence from each start at eta = 5, an omission at
 # convergence at eta = 4, an omission at the deadline of a search that
 # oscillates at eta = 8, and early reports at eta = 20.
