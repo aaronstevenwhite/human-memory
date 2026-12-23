@@ -112,4 +112,23 @@ test "a record the task cannot produce has probability zero" [numbers=float64] =
     expect attempts("success failure nothing") == 0.0 within 0
     expect attempts("failure nothing nothing") == 0.0 within 0
     expect attempts("success failure failure") == 0.0 within 0
+
+module AttemptsObligation = K.Obligation(Attempts(Quarter))
+
+# The gap of the obligation at words of one or two responses that differ in
+# the last, against every offered word of that length.
+define attempts_gap(length : Int, prefix : Int, first : Int, second : Int, offer : Int) : Real !{} =
+    let ones = ["failure", "success", "nothing"]
+    let twos = [["failure failure", "failure success", "failure nothing"], ["success failure", "success success", "success nothing"], ["nothing failure", "nothing success", "nothing nothing"]]
+    let single = ["offer", "idle", "offer", "idle"]
+    let pairs = ["offer offer", "offer idle", "idle offer", "idle idle"]
+    if length == 1 then
+        let short <- AttemptsObligation.gap(ones[first], ones[second], single[offer])
+        return short
+    else
+        let long <- AttemptsObligation.gap(twos[prefix, first], twos[prefix, second], pairs[offer])
+        return long
+
+property "the attempts task keeps the obligation" [numbers=float64] forall (length : Int in [1, 2], prefix : Int in [0, 1, 2], first : Int in [0, 1, 2], second : Int in [0, 1, 2], offer : Int in [0, 1, 2, 3]) =
+    expect attempts_gap(length, prefix, first, second, offer) == 0.0 within 0
 ```

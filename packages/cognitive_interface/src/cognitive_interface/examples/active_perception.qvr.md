@@ -3,31 +3,33 @@ title: "An example of active perception"
 description: "Late reports and a continuous signal queried by availability, and a viewer whose gaze decides when the next picture appears."
 ---
 
-A model may receive information some time after the event that it reports, and the timing of a task may depend on the model's own behavior. This example uses the interface in three ways: to read reports that arrive late, to integrate a continuous signal, and to model a viewer whose eye movements determine when the next picture is seen. All of its numbers are chosen so that the checks are exact.
+A model may receive information some time after the event that it reports, and the timing of a task may depend on the model's own behavior. This example uses the interface in three ways: to read reports that arrive late, to integrate a continuous signal, and to model a viewer whose eye movements determine when the next picture is seen. Its numbers are chosen so that the expected values are simple rationals, which the tests compare exactly for the reports and the signal and to within $10^{-15}$ in double precision for the viewer's probabilities.
 
 ## Reports and signals
 
 A report with value 10 describes time 0 but arrives at time 2, and a report with value 1 arrives at time 1. The sum of the available reports is thus 1 at time 1 and 11 at time 2. A signal with rate 3 that lasts for 2 units has integral $3/2$ at time $1/2$ and $6$ from time 2 on.
 
-`Reports` and `Signals` provide the same restriction interface, [`HistoryCut`](../../cognitive_interface.qvr.md#composing-history-restrictions), on finite, nonnegative real times. The first is the event provider `EventPrefix` applied to real time and integer reports, and retains the reports available at the query time. The second takes the smaller of the query time and the signal's duration. Both restrictions thus compose by taking the earlier time, which is the equation that `HistoryCut` requires.
+`Reports` and `Signals` provide the same restriction interface, [`HistoryCut`](../../cognitive_interface.qvr.md#composing-history-restrictions), on finite, nonnegative real times. The first is the instance `EventPrefix` for events, applied to real time and integer reports, and retains the reports available at the query time. The second takes the smaller of the query time and the signal's duration. Both restrictions thus compose by taking the earlier time, which is the equation that `HistoryCut` requires.
 
-Because the times are real, Quivers records that equation as assumed for both providers. The test of repeated cuts checks it on one pair of times for each, in both orders of nesting, and a property checks it for the reports at every pair of five times. The observers then evaluate the restricted history by summing the reports or by multiplying the rate by the restricted duration.
+Because the times are real, Quivers tests that equation for both instances at generated times when it loads them. The test of repeated cuts checks it on one pair of times for each, in both orders of nesting, and two properties check it at every pair of five times, including equal times, which generated times rarely give. The observers then evaluate the restricted history by summing the reports or by multiplying the rate by the restricted duration.
 
-## Looking and seeing
+## A viewer whose gaze sets the delay of the next picture
 
-A viewer sees a scene and looks at a near location with probability $1/4$ or a far one with probability $3/4$. The next picture appears after $0.5$ units in the first case and $1.5$ in the second, and the viewer reports how much time has passed. The task is thus part of the viewer's program: the program observes the gaze, and the gaze sets the delay to the next picture, which the program observes too. A record of the viewer is its gaze, whether the next picture was seen, and the delay before it.
+A viewer sees a scene and looks at a near location with probability $1/4$ or a far one with probability $3/4$. The next picture becomes available after a delay that is uniform up to $1$ unit after a near gaze and up to $3$ after a far one, and the viewer reports how much time has passed. The task is thus part of the viewer's program: the program observes the gaze, and it observes the time between the availabilities of the scene and the next picture, which it reads from its inputs, under the law that the gaze sets. A record of the viewer is its gaze and whether the next picture was seen.
 
-The probability of a record that includes the picture is the probability of the gaze, since the delay follows from it, and the expected report is
+The probability of a record that includes the picture is the probability of the gaze times the density of the delay between the two inputs, and the expected report is
 
 $$\tfrac14 \cdot \tfrac12 + \tfrac34 \cdot \tfrac32 = \tfrac54.$$
 
-A record that ends before the second picture, as it does when the run is limited to one input, holds the gaze alone, and the two such records have total probability one. A scene whose availability precedes its occurrence is rejected with `InvalidClock`; in that test the availability also precedes the origin of the run. The three tests of the second block separate the two conditions that `admitted` checks. A scene available at 0.5 and a frame available at 1.0, each after its occurrence, are admitted. A scene that occurs at 1.0 but is available at 0.5 is declined, where only the occurrence condition fails. A scene available at 2.0 followed by a frame available at 1.0 is declined, where only the condition against the previous input fails.
+A test computes this expectation, and the total probability, from the viewer's density at the midpoints of cells of width $1/2$, which is exact since the density is constant on each cell. Another test checks that moving the next picture's availability changes the probability of a record. A record that ends before the second picture, as it does when the run is limited to one input, holds the gaze alone, and the two such records have total probability one.
+
+The first block tests a scene whose availability precedes its occurrence, which is rejected with `InvalidClock`, though there the availability also precedes the origin of the run. The four tests of the second block thus separate the two conditions that `admitted` checks. A scene available at 0.5 and a frame available at 1.0, each after its occurrence, are admitted. A scene that occurs at 1.0 but is available at 0.5 is rejected, and only the occurrence condition fails. A scene available at 2.0 followed by a frame available at 1.0 is rejected, and only the condition against the previous input fails. A frame that occurs before the scene is available, and becomes available after it, is admitted, both by the clock and by the viewer.
 
 ## Combining steps
 
-The viewer's program composes two steps, the gaze and then the delay that depends on it, which is the [sequential composition](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) of `interaction`. A record whose delay does not match its gaze has probability zero, which a test checks.
+The viewer's program composes two steps, the gaze and then the delay that depends on it, which is the [sequential composition](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#operations-on-a-step) of `interaction`. A frame that arrives later than the gaze allows, or a record that does not fit its inputs, has probability zero, which tests check. The viewer also gives probability zero to inputs of the wrong kind, and the last test of the first block checks this for two scenes, two frames, a frame followed by a scene, and a frame alone.
 
-The first block below defines the two providers, the viewer and seven tests. The second defines the three tests of the clock conditions.
+The first block below defines the two instances and the viewer, followed by ten tests and the two properties. The second defines the four tests of the clock conditions.
 
 ```qvr
 import std.data as D
@@ -135,36 +137,42 @@ define signal_cuts() : Bool !{} =
     let backward = late_then_early.duration == early.duration && late_then_early.rate == signal.rate
     return forward && backward
 
-family Picture : Type
+family Picture : Type deriving (Eq)
     constructor Scene : Picture
     constructor Frame : Picture
 
 object Trial : FinSet 1
 
-#! A record of the viewer: the gaze (0 far, 1 near), whether the next
-#! picture was seen, and the delay before it (0 for 0.5, 1 for 1.5).
-record Viewing {gaze : Int, framed : Bool, delay : Int}
+#! A record of the viewer: the gaze (0 far, 1 near) and whether the next
+#! picture was seen.
+record Viewing {gaze : Int, framed : Bool}
 
 # The gaze alone, for a record that ends before the next picture.
 program glance(gaze : Int) : Trial -> Trial
-    observe gaze <- Categorical(probs=[3.0, 1.0])
+    observe gaze <- Categorical(probs=[0.75, 0.25])
     return gaze
 
-# The gaze and then the delay that it sets.
-program look(gaze : Int, delay : Int) : Trial -> Trial
-    observe gaze <- Categorical(probs=[3.0, 1.0])
-    let delays = select(gaze == 1, [1.0, 0.0], [0.0, 1.0])
-    observe delay <- Categorical(probs=delays)
+# The gaze, and then the time that passes before the next picture is
+# available: uniform up to one unit after a near gaze and up to three
+# after a far one.
+program look(gaze : Int, elapsed : Real) : Trial -> Trial
+    observe gaze <- Categorical(probs=[0.75, 0.25])
+    let longest = select(gaze == 1, 1.0, 3.0)
+    observe elapsed <- Uniform(low=0.0, high=longest)
     return gaze
 
 define weigh_glance(gaze : Int) : Int * LogWeight !{} =
     handle score with Weights.weigh[Int] in
         glance(gaze)
 
-define weigh_look(gaze : Int, delay : Int) : Int * LogWeight !{} =
+define weigh_look(gaze : Int, elapsed : Real) : Int * LogWeight !{} =
     handle score with Weights.weigh[Int] in
-        look(gaze, delay)
+        look(gaze, elapsed)
 
+# The viewer reads the admitted inputs: a scene alone gives the law of the
+# gaze, and a scene followed by a frame gives the joint density of the gaze
+# and of the time between their availabilities. A record that does not fit
+# its inputs has probability zero.
 module Viewer : F.TimedModel
     export family Time : Type = Real
     export family Input : Type = Picture
@@ -174,12 +182,21 @@ module Viewer : F.TimedModel
         return s <= t
 
     export define probability(inputs : D.List[C.Event[Real, Picture]], viewing : Viewing) : Real !{} =
-        if viewing.framed then
-            let run <- weigh_look(viewing.gaze, viewing.delay)
-            return exp(weight_value(run[1]))
-        else
-            let run <- weigh_glance(viewing.gaze)
-            return exp(weight_value(run[1]))
+        case inputs
+            D.Cons(seen, D.Nil) =>
+                if seen.value == Scene && not viewing.framed then
+                    let run <- weigh_glance(viewing.gaze)
+                    return exp(weight_value(run[1]))
+                else
+                    return 0.0
+            D.Cons(seen, D.Cons(next, D.Nil)) =>
+                if seen.value == Scene && next.value == Frame && viewing.framed then
+                    let run <- weigh_look(viewing.gaze, next.available - seen.available)
+                    return exp(weight_value(run[1]))
+                else
+                    return 0.0
+            _ =>
+                return 0.0
 
 module TimedViewer = F.Timed(Viewer)
 
@@ -193,35 +210,70 @@ define viewed(available : Real, viewing : Viewing) : D.Result[F.ClockProblem, Re
     let first <- scene(0.0, available)
     TimedViewer.probability(0.0, D.Cons(first, D.Nil), viewing)
 
-# Whether the record is admitted and has the given probability.
-define has(available : Real, gaze : Int, framed : Bool, delay : Int, expected : Real) : Bool !{} =
-    let outcome <- viewed(available, {gaze = gaze, framed = framed, delay = delay})
+# The scene at its availability, then the frame, each with its occurrence
+# and availability.
+define framed(shown : Real, ready : Real, occurred : Real, available : Real, gaze : Int) : D.Result[F.ClockProblem, Real] !{} =
+    let first <- scene(shown, ready)
+    let second <- frame(occurred, available)
+    TimedViewer.probability(0.0, D.Cons(first, D.Cons(second, D.Nil)), {gaze = gaze, framed = true})
+
+# Whether the result is admitted and has the given probability.
+define holds(outcome : D.Result[F.ClockProblem, Real], expected : Real) : Bool !{} =
     case outcome
         D.Ok(p) =>
             return abs(p - expected) <= 1e-15
         D.Err(_) =>
             return false
 
+define has(available : Real, gaze : Int, expected : Real) : Bool !{} =
+    let outcome <- viewed(available, {gaze = gaze, framed = false})
+    holds(outcome, expected)
+
+define frame_at(available : Real, gaze : Int, expected : Real) : Bool !{} =
+    let outcome <- framed(0.0, 0.0, available, available, gaze)
+    holds(outcome, expected)
+
 define rejected(available : Real, gaze : Int) : Bool !{} =
-    let outcome <- viewed(available, {gaze = gaze, framed = false, delay = 0})
+    let outcome <- viewed(available, {gaze = gaze, framed = false})
     case outcome
         D.Ok(_) =>
             return false
         D.Err(problem) =>
             return problem == F.InvalidClock
 
-define expected_report() : Bool !{} =
-    let far <- viewed(0.0, {gaze = 0, framed = true, delay = 1})
-    let near <- viewed(0.0, {gaze = 1, framed = true, delay = 0})
-    case (far, near)
+# The density of the record at a frame available t after the scene, summed
+# over the gaze.
+define density(t : Real) : Real !{} =
+    let outcome_far <- framed(0.0, 0.0, t, t, 0)
+    let outcome_near <- framed(0.0, 0.0, t, t, 1)
+    case (outcome_far, outcome_near)
         (D.Ok(a), D.Ok(b)) =>
-            return abs(a * 1.5 + b * 0.5 - 1.25) <= 1e-15
+            return a + b
         _ =>
-            return false
+            return 0.0
+
+# The total probability and the expected elapsed time, by the midpoint rule
+# on cells of width 1/2 over [0, 3]. The density is constant on each cell,
+# so the rule is exact for both.
+define moments() : Real[Fin 2] !{} =
+    let mids = for j : Fin 6. 0.25 + 0.5 * real(j)
+    let values <- traverse(mids, t -> density(t))
+    return [0.5 * sum(values), 0.5 * sum(mids * values)]
+
+# A frame that occurs before the scene is available and becomes available
+# half a unit after it, after a near gaze.
+define late_frame() : Bool !{} =
+    let outcome <- framed(0.0, 1.0, 0.5, 1.5, 1)
+    holds(outcome, 0.25)
+
+# A record that says the frame was seen, given the scene alone.
+define framed_without_frame() : Bool !{} =
+    let outcome <- viewed(0.0, {gaze = 1, framed = true})
+    holds(outcome, 0.0)
 
 define before_the_frame() : Bool !{} =
-    let far <- viewed(0.0, {gaze = 0, framed = false, delay = 0})
-    let near <- viewed(0.0, {gaze = 1, framed = false, delay = 0})
+    let far <- viewed(0.0, {gaze = 0, framed = false})
+    let near <- viewed(0.0, {gaze = 1, framed = false})
     case (far, near)
         (D.Ok(a), D.Ok(b)) =>
             return abs(a + b - 1.0) <= 1e-15
@@ -247,8 +299,15 @@ property "two cuts of the signal keep the signal of one cut at the earlier time"
     expect signals_nest(s, t, duration)
 
 test "gaze changes the next frame and the expected elapsed time" [numbers=float64] =
-    expect expected_report()
-    expect has(0.0, 1, true, 0, 0.25)
+    expect moments() == [1.0, 1.25] within 1e-15
+    expect has(0.0, 1, 0.25)
+    expect has(0.0, 0, 0.75)
+
+test "the availability of the frame changes the probability of the record" [numbers=float64] =
+    expect frame_at(0.5, 1, 0.25)
+    expect frame_at(0.5, 0, 0.25)
+    expect frame_at(2.0, 1, 0.0)
+    expect frame_at(2.0, 0, 0.25)
 
 test "the records that end before the next picture have total probability one" [numbers=float64] =
     expect before_the_frame()
@@ -256,9 +315,36 @@ test "the records that end before the next picture have total probability one" [
 test "a report cannot be available before its occurrence" [numbers=float64] =
     expect rejected(-1.0, 1)
 
-test "a delay that does not match the gaze has probability zero" [numbers=float64] =
-    expect has(0.0, 1, true, 1, 0.0)
-    expect has(0.0, 0, true, 0, 0.0)
+# The frame occurs before the scene is available and becomes available
+# after it, so the clock admits it.
+test "the viewer reads a frame that occurred before the scene was available" [numbers=float64] =
+    expect late_frame()
+
+# Two pictures of the given kinds, the first at 0 and the second half a unit
+# later, read as a record that saw a frame after a near gaze.
+define pictures(first_value : Picture, second_value : Picture) : Bool !{} =
+    let first : C.Event[Real, Picture] = {occurred = 0.0, available = 0.0, value = first_value}
+    let second : C.Event[Real, Picture] = {occurred = 0.5, available = 0.5, value = second_value}
+    let outcome <- TimedViewer.probability(0.0, D.Cons(first, D.Cons(second, D.Nil)), {gaze = 1, framed = true})
+    holds(outcome, 0.0)
+
+# A frame alone, read as a record that saw no frame.
+define frame_alone() : Bool !{} =
+    let first <- frame(0.0, 0.0)
+    let outcome <- TimedViewer.probability(0.0, D.Cons(first, D.Nil), {gaze = 1, framed = false})
+    holds(outcome, 0.0)
+
+test "a record that does not fit its inputs has probability zero" [numbers=float64] =
+    expect has(0.0, 1, 0.25)
+    expect framed_without_frame()
+
+# The viewer reads a scene first and a frame second, and no other inputs.
+test "inputs of the wrong kind give probability zero" [numbers=float64] =
+    expect pictures(Scene, Scene)
+    expect pictures(Frame, Frame)
+    expect pictures(Frame, Scene)
+    expect not pictures(Scene, Frame)
+    expect frame_alone()
 ```
 
 ```qvr
@@ -291,4 +377,7 @@ test "an input available after the origin but before its occurrence is declined"
 
 test "an input available before the previous input is declined" =
     expect two_inputs(0.0, 2.0, 0.5, 1.0) == -1 exactly
+
+test "an input that occurred before the previous availability is admitted once available" =
+    expect two_inputs(0.0, 1.0, 0.5, 1.5) == 0 exactly
 ```

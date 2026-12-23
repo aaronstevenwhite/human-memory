@@ -246,6 +246,10 @@ $$
 The mass of winner $j$ with observed latency in $(l,u]$ is the integral of $F'_j(t)\prod_{k\ne j}(1-F_k(t))$ over $(l-t_0,u-t_0]\cap(0,\infty)$. A finite deadline at decision time $d$ leaves the mass $\prod_j(1-F_j(d))$. Without a deadline, the corresponding mass of trials on which no clock finishes is $\prod_j\Phi(-v_j/s_j)$ for the raw Gaussian clocks. If the observable is conditional on a finite response, divide its finite bins by one minus that mass. Conditioning each clock separately on a positive rate would give a different law.
 
 ```qvr
+# The race of declared clocks belongs to the chronometry package, which has
+# no published version that a manifest can name; the clock and its race are
+# therefore written here, and the race is integrated by quadrature.
+#
 # A ballistic clock with threshold b, start range A and Gaussian rate of
 # mean v and standard deviation s. Its law is defective: with probability
 # Phi(-v / s) the clock never finishes.

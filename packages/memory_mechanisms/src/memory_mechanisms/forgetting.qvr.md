@@ -1,17 +1,17 @@
 ---
 title: "Forgetting"
-description: "Retention curves as a family with power, exponential and two-store instances, the strength of a history of uses as a sum over its occurrences, and the base-level activation of ACT-R."
+description: "Retention curves as a family with power, exponential, and two-store instances, the strength of a history of uses as a sum over its occurrences, and the base-level activation of ACT-R."
 ---
 
 A memory weakens with the time since it was formed, and a model of forgetting must say how. Many models answer in two parts: a retention curve $r(t)$ gives what remains of one occurrence after a delay $t$, and a history of several occurrences has the strength $\sum_i r(t_i)$, since each occurrence leaves its own trace. This module states the first part as a family of curves and the second as one construction over any curve.
 
 ## Retention curves
 
-`RetentionCurve` is the signature of a curve. Its family `Parameters` holds what a curve is fitted with, and `log_retention` gives $\log r(t)$ at a delay $t > 0$; the logarithm keeps a long history from underflowing. The module gives four instances:
+`RetentionCurve` is the signature of a curve. Its family `Parameters` holds what a curve is fitted with, and `log_retention` gives $\log r(t)$ at a delay $t > 0$, where the logarithm keeps a long history from underflowing. The module gives four instances:
 
 - `Power`: $r(t) = t^{-d}$ with the decay $d$ as its parameter;
 - `Exponential`: $r(t) = e^{-a t}$ with the rate $a$ as its parameter;
-- `MemoryChain`: the savings of the two-store Memory Chain Model of [Murre and Dros (2015)](../memory_mechanisms.qvr.md#murre-and-dros-2015), as the equation for $Q(t)$ on their p. 18,
+- `MemoryChain`: the savings of the two-store Memory Chain Model of [Murre and Dros (2015)](https://doi.org/10.1371/journal.pone.0120644), as the equation for $Q(t)$ on their p. 18,
   $$Q(t) = \mu_1 e^{-a_1 t} + \frac{\mu_1 \mu_2}{a_1 - a_2}\big(e^{-a_2 t} - e^{-a_1 t}\big),$$
   with the parameters as a `Chain` record;
 - `Readout(S)`: the readout of a linear two-store system `S` after a delay, described below.
@@ -20,15 +20,21 @@ None of the curves checks its parameters or the sign of the delay.
 
 ## Two stores
 
-In the Memory Chain Model, a first store starts at $\mu_1$ and decays at rate $a_1$ while it transfers to a second store at rate $\mu_2$, and the second store decays at rate $a_2$. `TwoStores` is the signature of a system of two stores in which the first feeds the second. Its family `Params` holds the parameters, `Time` the intervals, `initial` gives the initial strengths of the two stores, `advance` the strengths after an interval, and `readout` what a test reads from them. `LinearStores` is a system in real time whose advance is a linear map, its transition matrix over a delay $\Delta$, and its instances define `advance` as that matrix applied to the strengths. `Consolidation` is the chain itself, whose transition has diagonal entries $e^{-a_1\Delta}$ and $e^{-a_2\Delta}$ and lower-left entry $\mu_2 (e^{-a_2\Delta} - e^{-a_1\Delta})/(a_1 - a_2)$, or $\mu_2 \Delta e^{-a_1 \Delta}$ at equal rates. `Parallel` is a pair of stores that decay independently from the amplitudes $\mu_1 - \mu_1\mu_2/(a_1 - a_2)$ and $\mu_1\mu_2/(a_1 - a_2)$. Both read out the sum of the two strengths, and `Readout(S)` is the retention curve of a linear system: its readout after a delay.
+In the Memory Chain Model, a first store starts at $\mu_1$ and decays at rate $a_1$ while it transfers to a second store at rate $\mu_2$, and the second store decays at rate $a_2$. `TwoStores` is the signature of a system of two stores in which the first feeds the second. Its family `Params` holds the parameters and its family `Time` the intervals, while `initial` gives the initial strengths of the two stores, `advance` the strengths after an interval, and `readout` what a test reads from them.
 
-The simplified model of Complementary Learning Systems (CLS) of [McClelland et al. (1995)](../memory_mechanisms.qvr.md#mcclelland-et-al-1995) has the same two stores, a hippocampal strength $H$ and a cortical strength $S$, but its update is not linear: a day maps them to $H' = (1 - D_h) H$ and $S' = (1 - D_c - C H) S + C H$, so that what the hippocampus transfers depends on both strengths. `Complementary` is this model, with intervals counted in days. Its readout is that of their Eqs. 6–9: the hippocampal trace answers with probability $R_h H$, the cortical trace answers after a failure with probability $R_c S$, and a guess after both fail is correct with probability $b_p$. `Course(S)` runs any two-store system over a schedule of intervals, and gives its strengths and readout after two intervals with the first store intact or removed between them, a lesion of the first store.
+`LinearStores` is the signature of a two-store system in real time whose advance over a delay $\Delta$ is multiplication by a transition matrix, and its instances define `advance` as that matrix applied to the strengths. `Consolidation` is the chain itself, whose transition has diagonal entries $e^{-a_1\Delta}$ and $e^{-a_2\Delta}$ and lower-left entry $\mu_2 (e^{-a_2\Delta} - e^{-a_1\Delta})/(a_1 - a_2)$, or $\mu_2 \Delta e^{-a_1 \Delta}$ at equal rates. `Parallel` is a pair of stores that decay independently from the amplitudes $\mu_1 - \mu_1\mu_2/(a_1 - a_2)$ and $\mu_1\mu_2/(a_1 - a_2)$. Both read out the sum of the two strengths, and `Readout(S)` is the retention curve of a linear system `S`, that is, its readout after a delay.
 
-Two laws hold for both linear systems, and the properties below check them: the transitions over successive delays compose to the transition over their sum, and the readout of either system is the printed curve $Q(t)$. The second law is why the aggregate curve cannot tell a transfer between stores from independent decay. Two further laws hold for every two-store system, and properties check them for all three: advancing by two intervals in turn equals advancing by their sum, on real delays for the linear systems and on whole days for CLS; and without the first store the second evolves alone, decaying by $e^{-a_2 t}$ in the linear systems and by $(1 - D_c)^t$ in CLS. The transition of `Consolidation` is also checked against an independent route, a Runge-Kutta solution of the linear equation $\dot r_1 = -a_1 r_1$, $\dot r_2 = \mu_2 r_1 - a_2 r_2$.
+The simplified model of Complementary Learning Systems (CLS) of [McClelland et al. (1995)](https://doi.org/10.1037/0033-295X.102.3.419) has the same two stores, a hippocampal strength $H$ and a cortical strength $S$, but its update is not linear: a day maps them to $H' = (1 - D_h) H$ and $S' = (1 - D_c - C H) S + C H$, so that what the hippocampus transfers depends on both strengths. `Complementary` is this model, with intervals counted in days. Its readout is that of their Eqs. 6–9: the hippocampal trace answers with probability $R_h H$, the cortical trace answers after a failure with probability $R_c S$, and a guess after both fail is correct with probability $b_p$.
+
+`Course(S)` runs any two-store system over a schedule of intervals, and gives its strengths and readout after two intervals with the first store intact or removed between them, where removal models a lesion of the first store.
+
+Two laws hold for both linear systems, and the properties below check them at the delays that they list: (i) the transitions over successive delays compose to the transition over their sum; and (ii) the readout of either system is the printed curve $Q(t)$. Because of the second law, the aggregate curve cannot distinguish a transfer between stores from independent decay.
+
+Two further laws hold for every two-store system, and properties check them for all three systems at listed intervals. First, advancing by two intervals in turn equals advancing by their sum, on real delays for the linear systems and on whole days for CLS. Second, without the first store the second evolves alone, decaying by $e^{-a_2 t}$ in the linear systems and by $(1 - D_c)^t$ in CLS. The transition of `Consolidation` is also checked against an independent route, a Runge-Kutta solution of the linear equation $\dot r_1 = -a_1 r_1$, $\dot r_2 = \mu_2 r_1 - a_2 r_2$.
 
 ## The strength of a history
 
-`History(R)` turns a curve `R` into the strength of a history of uses at delays $t_1, \ldots, t_N$: `History(R).strength` is $\log \sum_i r(t_i)$, computed as a log-sum-exp of the terms $\log r(t_i)$. Its law is that the strengths of separate uses add: the strength of two histories together is the log of the sum of their exponentiated strengths, which a property checks. A history with no uses has strength $-\infty$, the logarithm of an empty sum.
+`History(R)` turns a curve `R` into the strength of a history of uses at delays $t_1, \ldots, t_N$: `History(R).strength` is $\log \sum_i r(t_i)$, computed as a log-sum-exp of the terms $\log r(t_i)$. Its law is that the strengths of separate uses add: the strength of two histories together is the log of the sum of their exponentiated strengths. A property checks this law on a grid of delays for the `Power` curve and another for the `Exponential` curve. A history with no uses has strength $-\infty$, the logarithm of an empty sum.
 
 In ACT-R ([Anderson et al., 2004](https://doi.org/10.1037/0033-295X.111.4.1036)), a fact that was used at delays $t_1, \ldots, t_N$ has base-level activation
 
@@ -36,7 +42,7 @@ $$A = \log \sum_{i=1}^{N} t_i^{-d},$$
 
 which is the strength of the history under the `Power` curve. `base_level` computes $A$ from a vector of ages and the decay, through `History(Power)`. The ages must be positive, and `base_level` does not check them: an age of zero gives $+\infty$ when $d > 0$, and a negative age has no real logarithm. The activation that ACT-R adds for the current context is not included.
 
-The following block defines the signatures, the instances, `Course`, `Readout`, `History` and `base_level`.
+The following block defines the signatures, the instances, `Course`, `Readout`, `History`, and `base_level`.
 
 ```qvr
 import std.data as D
@@ -214,7 +220,9 @@ export define base_level[k : Nat](ages : Real[Fin k], decay : Real) : Real !{} =
 
 ## Examples
 
-The first test checks base-level activation for uses 1 and 4 units ago with $d = 1/2$, where $A = \log(1 + 1/2)$, to within $10^{-14}$ in double precision, and that a fact with no uses has activation $-\infty$. The properties check the laws stated above on a grid. The two-store laws use the parameters $\mu_1 = 0.6$, $a_1 = 0.3$, $\mu_2 = 0.1$ and $a_2 = 0.02$ at delays from $1/2$ to 20, illustrative values in the region $a_1 > a_2$, $0 \leq \mu_2 \leq a_1 - a_2$ where both amplitudes of `Parallel` are nonnegative. The CLS tests use fit A of Table 1 of McClelland et al., with $R_h = R_c = 1$ and $b_p = 1/2$: the first two days worked by hand, and the cortical strength and the probability of a correct response ten days after a lesion or a sham operation on days 0, 2, 5 and 10, against the closed form for the cortical strength.
+The first test checks base-level activation for uses 1 and 4 units ago with $d = 1/2$, where $A = \log(1 + 1/2)$, to within $10^{-14}$ in double precision, and that a fact with no uses has activation $-\infty$. The properties check the laws stated above on grids of values in double precision, and thus support them at the points of those grids.
+
+The two-store laws use the parameters $\mu_1 = 0.6$, $a_1 = 0.3$, $\mu_2 = 0.1$, and $a_2 = 0.02$ at delays from $1/2$ to 20, illustrative values in the region $a_1 > a_2$, $0 \leq \mu_2 \leq a_1 - a_2$ where both amplitudes of `Parallel` are nonnegative. The CLS tests use the [Winocur (1990)](https://doi.org/10.1016/0166-4328(90)90012-4) row of Table 1 of [McClelland et al. (1995)](https://doi.org/10.1037/0033-295X.102.3.419) (their Fig. 1a), with $R_h = R_c = 1$ and $b_p = 1/2$. One test checks the first two days, worked by hand. Another checks the cortical strength and the probability of a correct response ten days after a lesion or a sham operation on days 0, 2, 5, and 10, against the closed form for the cortical strength. These tests check the equations at the parameters of Table 1, and Fig. 1a is not reproduced exactly. Read off the figure, the lesioned curve agrees with the computed values to within about $.03$, and the sham curve lies above them, by about $.08$ at days 0 and 2 and about $.04$ at day 10.
 
 ```qvr
 module ExponentialHistory = History(Exponential)
@@ -295,8 +303,8 @@ define stepped(t : Real) : Real[Fin 2] !{} =
 property "the transition of the store chain is the flow of the two-store equation" [numbers=float64] forall (t : Real in [1, 5]) =
     expect flowed(t) == stepped(t) within 1e-10
 
-# Fit A of Table 1 of McClelland et al. (1995), the Winocur (1990) data,
-# with R_h = R_c = 1 and b_p = 1/2.
+# The Winocur (1990) row of Table 1 of McClelland et al. (1995), with
+# R_h = R_c = 1 and b_p = 1/2 for a choice between two foods.
 define winocur() : Simplified !{} =
     return {hippocampal_decay = 0.25, transfer = 0.4, cortical_decay = 0.075, hippocampus = 0.9, cortex = 0.1, hippocampal_recall = 1.0, cortical_recall = 1.0, guess = 0.5}
 
@@ -315,8 +323,9 @@ define day_gap(first : Int, second : Int) : Real !{} =
     let whole <- Complementary.advance(p, start, first + second)
     return max(abs(twice - whole))
 
-# The cortical strength and the probability of a correct response ten days
-# after a lesion on each day, or after a sham operation.
+# Winocur lesioned on day 0, 2, 5 or 10 after the demonstration, or gave
+# a sham operation, and tested ten days after surgery: the cortical
+# strength and the probability of a correct choice at test.
 define days() : Int[Fin 4] !{} =
     return [0, 2, 5, 10]
 
@@ -375,3 +384,4 @@ property "without the first store the second evolves alone" [numbers=float64] fo
 - Anderson, J. R., Bothell, D., Byrne, M. D., Douglass, S., Lebiere, C., & Qin, Y. (2004). An integrated theory of the mind. *Psychological Review*, 111(4), 1036–1060. [doi:10.1037/0033-295X.111.4.1036](https://doi.org/10.1037/0033-295X.111.4.1036)
 - McClelland, J. L., McNaughton, B. L., & O’Reilly, R. C. (1995). Why there are complementary learning systems in the hippocampus and neocortex: Insights from the successes and failures of connectionist models of learning and memory. *Psychological Review*, 102(3), 419–457. [doi:10.1037/0033-295X.102.3.419](https://doi.org/10.1037/0033-295X.102.3.419)
 - Murre, J. M. J., & Dros, J. (2015). Replication and analysis of Ebbinghaus’ forgetting curve. *PLOS ONE*, 10(7), e0120644. [doi:10.1371/journal.pone.0120644](https://doi.org/10.1371/journal.pone.0120644)
+- Winocur, G. (1990). Anterograde and retrograde amnesia in rats with dorsal hippocampal or dorsomedial thalamic lesions. *Behavioural Brain Research*, 38(2), 145–154. [doi:10.1016/0166-4328(90)90012-4](https://doi.org/10.1016/0166-4328(90)90012-4)

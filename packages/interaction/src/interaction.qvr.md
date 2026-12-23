@@ -48,6 +48,14 @@ export module Mass(R : Recorded)
             return sum + p
 
 #! A model and a task over shared alphabets of inputs and responses.
+#! Every instance owes one obligation: the task's weight for an input may
+#! depend on the responses before it but not on the response to that input,
+#! so that the join gives
+#! sum over i of prod K(s', a_k | s_k, i_k) T(i_k | a_1 ... a_{k-1}). The join
+#! relates whole words of responses and inputs, so it accepts a task that
+#! offers an input on reading the response to it, and the records of such a
+#! task have probabilities that sum to more than one. `Obligation(P)` checks
+#! the obligation from the task alone.
 export signature Session
     alphabet Input
     alphabet Response
@@ -68,6 +76,35 @@ export module Run(P : Session) : Recorded
     export define probability(record : String) : Real !{} =
         let lim <- S.limits()
         run.weight(run.any0, run.tape1_split(record), run.tape2_split(record), {}, lim)
+
+#! The obligation of a session's task, read from the task alone. Let p x
+#! and p y be two words of responses that differ only in the last, w a word
+#! of inputs of the same length, weight(p x, w) the task's weight for
+#! offering w while reading p x, and total(p x) that weight summed over
+#! every w. A task keeps the obligation when it offers w with the same
+#! conditional probability after either word,
+#! weight(p x, w) total(p y) = weight(p y, w) total(p x),
+#! for every such pair and every w. `gap` is the difference of the two
+#! sides at one pair and one w.
+export module Obligation(P : Session)
+    #! The task's weight for offering a word of inputs while reading a word of responses.
+    export define offered(read : String, offer : String) : Real !{} =
+        let lim <- S.limits()
+        P.task.weight(P.task.tape0_split(read), P.task.tape1_split(offer), {}, lim)
+
+    #! The task's weight for a word of responses, summed over the words it offers.
+    export define total(read : String) : Real !{} =
+        let lim <- S.limits()
+        P.task.weight(P.task.tape0_split(read), P.task.any1, {}, lim)
+
+    #! The failure of the obligation at two words of responses that differ
+    #! only in the last, for one offered word.
+    export define gap(first : String, second : String, offer : String) : Real !{} =
+        let a <- offered(first, offer)
+        let b <- offered(second, offer)
+        let ta <- total(first)
+        let tb <- total(second)
+        return abs(a * tb - b * ta)
 ```
 
 ## Operations on a step
@@ -137,6 +174,77 @@ test "an interruption takes q and the fallback law the rest" [numbers=float64] =
     expect interruption(0.25, 2) == 0.5 within 1e-15
     expect interruption(1.0, 0) == 1.0 within 1e-15
     expect interruption(0.0, 0) == 0.0 within 0
+
+# A model that answers `left` with x and `right` with y, under a task that
+# offers `left` on reading x and `right` on reading y: the task reads the
+# response to the input that it offers, which breaks the obligation of
+# `Session`. The join accepts it.
+module Peeking : Session
+    export object Input : {left, right}
+    export object Response : {x, y}
+
+    export relation answer [algebra=markov]
+        input Input
+        output Response
+        state ready
+        initial ready [weight=1.0]
+        arc ready -> ready [labels=(left, x), weight=1.0]
+        arc ready -> ready [labels=(right, y), weight=1.0]
+        final ready [weight=1.0]
+
+    export relation task [algebra=markov]
+        input Response
+        output Input
+        state open
+        initial open [weight=1.0]
+        arc open -> open [labels=(x, left), weight=1.0]
+        arc open -> open [labels=(y, right), weight=1.0]
+        final open [weight=1.0]
+
+# The same model under a task that offers `left` whatever the response.
+module Offering : Session
+    export object Input : {left, right}
+    export object Response : {x, y}
+
+    export relation answer [algebra=markov]
+        input Input
+        output Response
+        state ready
+        initial ready [weight=1.0]
+        arc ready -> ready [labels=(left, x), weight=1.0]
+        arc ready -> ready [labels=(right, y), weight=1.0]
+        final ready [weight=1.0]
+
+    export relation task [algebra=markov]
+        input Response
+        output Input
+        state open
+        initial open [weight=1.0]
+        arc open -> open [labels=(x, left), weight=1.0]
+        arc open -> open [labels=(y, left), weight=1.0]
+        final open [weight=1.0]
+
+module PeekingRuns = Run(Peeking)
+module OfferingRuns = Run(Offering)
+
+# The two records of one response have total probability one under the task
+# that keeps the obligation, and two under the task that breaks it.
+test "a task that reads the response to its own offer breaks the run formula" [numbers=float64] =
+    expect OfferingRuns.probability("x") == 1.0 within 1e-15
+    expect OfferingRuns.probability("y") == 0.0 within 0
+    expect PeekingRuns.probability("x") == 1.0 within 1e-15
+    expect PeekingRuns.probability("y") == 1.0 within 1e-15
+
+module PeekingObligation = Obligation(Peeking)
+module OfferingObligation = Obligation(Offering)
+
+test "the obligation fails for the task that reads the response to its offer" [numbers=float64] =
+    expect PeekingObligation.gap("x", "y", "left") == 1.0 within 0
+    expect PeekingObligation.gap("x", "y", "right") == 1.0 within 0
+    expect OfferingObligation.gap("x", "y", "left") == 0.0 within 0
+    expect OfferingObligation.gap("x", "y", "right") == 0.0 within 0
+    expect OfferingObligation.gap("x x", "x y", "left left") == 0.0 within 0
+    expect OfferingObligation.gap("y x", "y y", "left left") == 0.0 within 0
 ```
 
 ## References

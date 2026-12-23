@@ -25,16 +25,17 @@ $$E(q) = \sum_i g_i\, v_i\, (k_i^{\top} q) = B q, \qquad B = \sum_i g_i\, v_i k_
 
 $$\mathrm{read}(\mathrm{bind}(s, k, v, g), c) = \mathrm{read}(s, c) + g\,(k^{\top} c)\, v.$$
 
-The law mentions operations with static extents, which a signature's `equations` block does not admit, so the module states it by the functor `Superposition(S)`, whose two sides a property compares for each instance.
+The signature states the law in its `equations` block, so Quivers checks it for every instance when the instance is loaded. Since the keys, contents and gains are real, the law is tested at generated values rather than at every value.
 
 `Matrix` is the instance that holds $B$. `Matrix.bind` adds one term $g\, v k^{\top}$ to a matrix, and `Matrix.read` computes $Bq$. `bind` takes the matrix, the key, the content and the gain, in that order, so the key indexes the columns of the matrix and the content indexes its rows. `Matrix.match` is the inner product of two vectors of one length. The dimension parameters make the type checker reject a key or cue whose length differs from the number of columns, and a content whose length differs from the number of rows. `Traces` is the instance that keeps every binding as a keyed trace and reads it with `Pooled`, so the two instances compute the same sum in the two ways of the factorization above.
 
 The matrix has a fixed size however many traces are stored, but the individual traces cannot in general be recovered from it. The match may also be $\phi(k)^{\top} \phi(q)$ for a fixed function $\phi$, in which case the caller passes $\phi(k)$ and $\phi(q)$ in place of $k$ and $q$.
 
-The following block defines the two signatures, `Pooled`, the instances `Matrix` and `Traces`, and `Superposition`.
+The following block defines the two signatures, `Pooled`, and the instances `Matrix` and `Traces`.
 
 ```qvr
 import std.data as D
+import std.weights as Weights
 
 #! A memory of traces of any type, read by the sum of the contents of the
 #! traces weighted by their match with the cue.
@@ -56,8 +57,7 @@ export module Pooled(M : TraceMemory)
             let weight <- M.match(cue, trace)
             M.accumulate(total, weight, trace)
 
-#! A store read by a match between key and cue. Every instance satisfies
-#! superposition: read(bind(s, k, v, g), c) = combine(read(s, c), weigh(g * match(k, c), v)).
+#! A store read by a match between key and cue, under superposition.
 export signature AssociativeStore
     family Key[m : Nat] : Type
     family Value[n : Nat] : Type
@@ -68,6 +68,8 @@ export signature AssociativeStore
     define match[m : Nat](key : Key[m], cue : Key[m]) : Real !{}
     define combine[n : Nat](left : Value[n], right : Value[n]) : Value[n] !{}
     define weigh[n : Nat](weight : Real, value : Value[n]) : Value[n] !{}
+    equations
+        superposition : read(bind(s, k, v, g), c) = combine(read(s, c), weigh(g, weigh(match(k, c), v)))
 
 #! The outer-product matrix: one n x m matrix however many traces are stored.
 export module Matrix : AssociativeStore
@@ -77,9 +79,9 @@ export module Matrix : AssociativeStore
     export define empty[n : Nat, m : Nat]() : Real[Fin n, Fin m] !{} =
         return for i : Fin n, j : Fin m. 0.0
     export define bind[n : Nat, m : Nat](store : Real[Fin n, Fin m], key : Real[Fin m], value : Real[Fin n], gain : Real) : Real[Fin n, Fin m] !{} =
-        return store + gain * outer(value, key)
+        return for i : Fin n, j : Fin m. store[i, j] + gain * value[i] * key[j]
     export define read[n : Nat, m : Nat](store : Real[Fin n, Fin m], cue : Real[Fin m]) : Real[Fin n] !{} =
-        return matmul(store, cue)
+        return for i : Fin n. sum over j : Fin m. store[i, j] * cue[j]
     export define match[m : Nat](key : Real[Fin m], cue : Real[Fin m]) : Real !{} =
         return sum(key * cue)
     export define combine[n : Nat](left : Real[Fin n], right : Real[Fin n]) : Real[Fin n] !{} =
@@ -110,17 +112,6 @@ export module Traces : AssociativeStore
         return left + right
     export define weigh[n : Nat](weight : Real, value : Real[Fin n]) : Real[Fin n] !{} =
         return weight * value
-
-#! The two sides of superposition, for any store.
-export module Superposition(S : AssociativeStore)
-    export define bound[n : Nat, m : Nat](store : S.Memory[n, m], key : S.Key[m], value : S.Value[n], gain : Real, cue : S.Key[m]) : S.Value[n] !{} =
-        let after <- S.bind[n, m](store, key, value, gain)
-        S.read[n, m](after, cue)
-    export define superposed[n : Nat, m : Nat](store : S.Memory[n, m], key : S.Key[m], value : S.Value[n], gain : Real, cue : S.Key[m]) : S.Value[n] !{} =
-        let before <- S.read[n, m](store, cue)
-        let overlap <- S.match[m](key, cue)
-        let added <- S.weigh[n](gain * overlap, value)
-        S.combine[n](before, added)
 ```
 
 ## Binary attractor networks
@@ -133,15 +124,15 @@ $$T_{ij} = \begin{cases} \sum_p (2 v^{p}_i - 1)(2 v^{p}_j - 1) & i \neq j\\ 0 & 
 
 During retrieval, Hopfield's units are updated one at a time. `Hopfield.update_site` computes the field $\sum_j T_{ij} v_j$ for every unit and, for each unit that the Boolean vector `chosen` selects, sets the unit to 1 if its field is above its threshold and to 0 if its field is below. A unit whose field equals its threshold keeps its value, a case that Hopfield's update rule leaves open. Selecting a single unit gives the asynchronous update of the source. Selecting several updates them all from the same fields, which is a synchronous update and a different dynamics.
 
-`Hopfield.settle` runs the asynchronous dynamics on a schedule of sites: it folds `update_site` over the schedule, one site per attempt, and returns the final state. On a fixed schedule the dynamics is deterministic, so a fold states it; with sites drawn at random it is a Markov chain over the $2^n$ binary states, which a relation could state only by enumerating those states for one $n$, so the module keeps the schedule explicit.
+`Hopfield.settle` runs the asynchronous dynamics on a schedule of sites: it folds `update_site` over the schedule, one site per attempt, and returns the final state. On a fixed schedule the dynamics is deterministic, so a fold states it. With sites drawn at random it is a Markov chain over the $2^n$ binary states, and a program states it for any $n$ by drawing each site with `marginalize` and settling on the drawn schedule. The program `drawn_settle` in the examples below does so for three attempts.
 
 ## Examples
 
-The first two tests check that the two computations of the cue-weighted sum agree on one case. With keys $(1, 2)$ and $(-1, 1)$, contents $(2, -1)$ and $(0, 3)$, gains $1$ and $1/2$, and cue $(1, -1)$, the matches are $-1$ and $-2$, and the sum is $-(2, -1) - (0, 3) = (-2, -2)$. `Matrix.read` returns this vector from the matrix that two calls of `Matrix.bind` build, and `Pooled` returns it from the two traces as records of a key, a content and a gain. The agreement for all keys, contents and cues follows from the factorization above, and the properties of the second block check superposition for each instance of `AssociativeStore` on a grid of gains, keys and cues.
+The first two tests check that the two computations of the cue-weighted sum agree on one case. With keys $(1, 2)$ and $(-1, 1)$, contents $(2, -1)$ and $(0, 3)$, gains $1$ and $1/2$, and cue $(1, -1)$, the matches are $-1$ and $-2$, and the sum is $-(2, -1) - (0, 3) = (-2, -2)$. `Matrix.read` returns this vector from the matrix that two calls of `Matrix.bind` build, and `Pooled` returns it from the two traces as records of a key, a content and a gain. The agreement for all keys, contents and cues follows from the factorization above, and the law of `AssociativeStore` checks superposition for each instance.
 
 The third test illustrates pattern completion. A network that stores $(1, 1, 0)$ has $T_{21} = 1$, so from the state $(1, 0, 0)$ with thresholds of zero the second unit has field 1 and is set to 1, which restores the stored pattern.
 
-The first block below defines `Hopfield`, followed by three tests. The second block pins two behaviors that the signatures permit, and states the laws. On the weights that store $(1, 1, 0)$, updating every site of $(1, 0, 1)$ in one call gives $(0, 0, 0)$, while settling on the schedule of sites 1, 2 and 3 gives $(0, 0, 1)$, so selecting several sites is a synchronous update with a different result from Hopfield's asynchronous one. `Hopfield.store` also accepts the pattern $(0.5, 1)$, whose half entry is centered to zero, so that the stored matrix is zero.
+The first block below defines `Hopfield`, followed by three tests. The second block pins two behaviors that the signatures permit, and states the law of `Hopfield.store`. On the weights that store $(1, 1, 0)$, updating every site of $(1, 0, 1)$ in one call gives $(0, 0, 0)$, while settling on the schedule of sites 1, 2 and 3 gives $(0, 0, 1)$, so selecting several sites is a synchronous update with a different result from Hopfield's asynchronous one. `Hopfield.store` also accepts the pattern $(0.5, 1)$, whose half entry is centered to zero, so that the stored matrix is zero.
 
 ```qvr
 #! The binary attractor network of Hopfield (1982).
@@ -255,21 +246,6 @@ test "a pattern entry of one half is centered to zero and stores nothing" [numbe
     expect fractional_pattern(1, 0) == 0.0 within 0
     expect fractional_pattern(1, 1) == 0.0 within 0
 
-module MatrixLaw = Superposition(Matrix)
-module TraceLaw = Superposition(Traces)
-
-define matrix_sides(gain : Real, first : Real, cue : Real) : Real[Fin 2] * Real[Fin 2] !{} =
-    let left <- MatrixLaw.bound[2, 2]([[1.0, 2.0], [3.0, 4.0]], [first, -1.0], [2.0, 5.0], gain, [cue, 1.0])
-    let right <- MatrixLaw.superposed[2, 2]([[1.0, 2.0], [3.0, 4.0]], [first, -1.0], [2.0, 5.0], gain, [cue, 1.0])
-    return (left, right)
-
-define trace_sides(gain : Real, first : Real, cue : Real) : Real[Fin 2] * Real[Fin 2] !{} =
-    let start <- Traces.empty[2, 2]()
-    let earlier <- Traces.bind[2, 2](start, [0.5, 1.0], [1.0, 1.0], 2.0)
-    let left <- TraceLaw.bound[2, 2](earlier, [first, -1.0], [2.0, 5.0], gain, [cue, 1.0])
-    let right <- TraceLaw.superposed[2, 2](earlier, [first, -1.0], [2.0, 5.0], gain, [cue, 1.0])
-    return (left, right)
-
 define hopfield_sides(a : Real, b : Real, cue : Real) : Real[Fin 3] * Real[Fin 3] !{} =
     let before <- stored_pattern()
     let after <- Hopfield.store[3](before, [a, b, 1.0])
@@ -279,32 +255,65 @@ define hopfield_sides(a : Real, b : Real, cue : Real) : Real[Fin 3] * Real[Fin 3
     let right = field + sum(centered * [cue, 1.0, -1.0]) * centered - [cue, 1.0, -1.0]
     return (left, right)
 
-define agree2(sides : Real[Fin 2] * Real[Fin 2]) : Real !{} =
-    return max(abs(sides[0] - sides[1]))
-
 define agree3(sides : Real[Fin 3] * Real[Fin 3]) : Real !{} =
     return max(abs(sides[0] - sides[1]))
-
-define matrix_gap(gain : Real, first : Real, cue : Real) : Real !{} =
-    let sides <- matrix_sides(gain, first, cue)
-    agree2(sides)
-
-define trace_gap(gain : Real, first : Real, cue : Real) : Real !{} =
-    let sides <- trace_sides(gain, first, cue)
-    agree2(sides)
 
 define hopfield_gap(a : Real, b : Real, cue : Real) : Real !{} =
     let sides <- hopfield_sides(a, b, cue)
     agree3(sides)
 
-property "the matrix store satisfies superposition" [numbers=float64] forall (gain : Real in [0, 1/2, -2], first : Real in [1, -4], cue : Real in [-1, 3]) =
-    expect matrix_gap(gain, first, cue) == 0.0 within 1e-12
-
-property "the trace store satisfies superposition" [numbers=float64] forall (gain : Real in [0, 1/2, -2], first : Real in [1, -4], cue : Real in [-1, 3]) =
-    expect trace_gap(gain, first, cue) == 0.0 within 1e-12
-
 property "storing a pattern adds its superposed term less the self-coupling" [numbers=float64] forall (a : Real in [0, 1], b : Real in [0, 1], cue : Real in [-2, 0, 1]) =
     expect hopfield_gap(a, b, cue) == 0.0 within 1e-12
+
+# The dynamics with each attempted site drawn uniformly: three attempts on
+# a network of n units, a site drawn afresh among the n for each, and the
+# state reached compared with a target state; `reached` is observed as one
+# when the two agree.
+object Attempts : FinSet 1
+
+program drawn_settle[n : Nat](weights : Real[Fin n, Fin n], bits : Real[Fin n], target : Real[Fin n], reached : Int) : Attempts -> Attempts
+    let sites = for i : Fin n. 1.0
+    let threshold = for i : Fin n. 0.0
+    marginalize first : n <- Categorical(probs=sites)
+        marginalize second : n <- Categorical(probs=sites)
+            marginalize third : n <- Categorical(probs=sites)
+                let state <- Hopfield.settle(weights, bits, threshold, [first, second, third])
+                let agree = prod(for i : Fin n. select(state[i] == target[i], 1.0, 0.0))
+                let law = [1.0 - agree, agree]
+                observe reached <- Categorical(probs=law)
+    return reached
+
+define drawn_weight[n : Nat](weights : Real[Fin n, Fin n], bits : Real[Fin n], target : Real[Fin n]) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        drawn_settle[n](weights, bits, target, 1)
+
+define drawn(target : Real[Fin 3]) : Real !{} =
+    let memory <- Hopfield.store[3]([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [1.0, 1.0, 0.0])
+    let run <- drawn_weight[3](memory, [1.0, 0.0, 1.0], target)
+    return exp(weight_value(run[1]))
+
+define drawn_four(target : Real[Fin 4]) : Real !{} =
+    let memory <- Hopfield.store[4](for i : Fin 4, j : Fin 4. 0.0, [1.0, 1.0, 0.0, 0.0])
+    let run <- drawn_weight[4](memory, [1.0, 0.0, 1.0, 1.0], target)
+    return exp(weight_value(run[1]))
+
+# From (1, 0, 1) on the weights that store (1, 1, 0), 6 of the 27 schedules
+# reach the stored pattern, 13 reach (0, 0, 1), 7 reach (1, 0, 0) and 1
+# stays at (1, 0, 1). `checks/test_settle_references.py` enumerates the
+# schedules at both sizes.
+test "attempts at drawn sites reach the stored pattern on six schedules in twenty-seven" [numbers=float64] =
+    expect drawn([1.0, 1.0, 0.0]) == 0.2222222222222222 within 1e-15
+    expect drawn([0.0, 0.0, 1.0]) == 0.48148148148148145 within 1e-15
+    expect drawn([1.0, 0.0, 0.0]) == 0.25925925925925924 within 1e-15
+    expect drawn([1.0, 0.0, 1.0]) == 0.037037037037037035 within 1e-15
+    expect drawn([0.0, 0.0, 0.0]) == 0.0 within 0
+
+# From (1, 0, 1, 1) on the weights that store (1, 1, 0, 0), 37 of the 64
+# schedules reach (0, 0, 1, 1) and the other 27 leave the state unchanged.
+test "attempts at drawn sites among four units" [numbers=float64] =
+    expect drawn_four([0.0, 0.0, 1.0, 1.0]) == 0.578125 within 1e-15
+    expect drawn_four([1.0, 0.0, 1.0, 1.0]) == 0.421875 within 1e-15
+    expect drawn_four([1.0, 1.0, 0.0, 0.0]) == 0.0 within 0
 ```
 
 ## Binary attractor associations

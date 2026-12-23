@@ -6,12 +6,12 @@ The package is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package supplies the task machinery only: the model's step and the task's protocol are written by the client. It requires Quivers 0.96 or later with the `layers` extra, on Python 3.14 or later, and depends only on the standard library of Quivers.
+The package supplies the task machinery only: the model's step and the task's protocol are written by the client. It requires Quivers 0.95 or later with the `layers` extra, on Python 3.14 or later, and depends only on the standard library of Quivers.
 
 In a checkout of this workspace, set the `interaction` dependency of your project to the path of this package and run `qvr lock`. To use the registry name instead, run the following commands from the directory that contains your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.95'
 qvr add @aaronstevenwhite.io/interaction
 ```
 
@@ -21,7 +21,7 @@ Then import `interaction` in a QVR module. The [first worked example](src/intera
 
 The principal abstraction is a step, a function from a state and an input to a finite list of weighted branches, each holding a next state and an action. A task is a protocol that offers each input and receives each action. The client chooses the types of states, inputs, actions, observations and model-specific problems; the package fixes how weights are validated, normalized and multiplied along a path.
 
-Every operation is pure. Failures are returned as values of `Problem`: a negative or nonfinite weight, a total weight of zero, a negative horizon, or a problem that the model itself declines with. The following table links the two public modules and lists what each exports.
+A run that is not a law stops with an error. A program refuses a law with a negative or nonfinite weight or a total weight of zero when it runs. A relation refuses an arc weight that is negative or nonfinite, a record with a symbol outside its alphabet, and a record beyond the limits of `std.strings`. The following table links the two public modules and lists what each exports.
 
 | Module | Definitions | What they compute |
 |---|---|---|
@@ -49,11 +49,13 @@ qvr build --offline
 qvr test --no-cache src
 ```
 
-The tests compare probabilities with `exactly`, so they have no numerical tolerance. They establish the stated values for the listed cases: the three probabilities of an interrupted law, the boundary cases of `replace`, a composed probability of $5/16$, the errors of `normalize`, the four path probabilities of a task with three attempts, and the problems that `run` returns. At the workspace root, `qvr ci source --member interaction` stages the dependencies and runs the same checks.
+The tests compare probabilities in double precision to within $10^{-15}$, and they compare a probability of zero exactly. They establish the stated values for the listed cases. In [`interaction`](src/interaction.qvr.md), the cases are a composed probability of $5/16$, the three probabilities of an interrupted law with its boundary cases $q = 1$ and $q = 0$, and a task that reads the response to its own offer, whose records have total probability two. In [`interaction.runs`](src/interaction/runs.qvr.md), the cases are the four records of the attempts task with a horizon of three, three of those records at a second rate, and three records that the task cannot produce.
+
+A QVR test cannot require a run to stop with an error, so `checks/test_refusals.py` drives those runs with `pytest`. It requires an error for an interruption probability outside $[0, 1]$, a gate whose weights total zero, a gate with an infinite weight, the attempts task at a rate of $3/2$, a record with an unknown symbol, and a record of 4000 symbols. It also requires the empty record, a record of 2000 symbols, a valid interruption, and the sequential composition to run. The runs that no module of the package states are in the fixture package `interaction_refusals` under `checks/fixtures`, which has its own `qvr.toml`, because `qvr test` in a package cannot test a module outside that package's namespace. At the workspace root, `qvr ci source --member interaction` stages the dependencies and runs the same checks.
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers 0.96 or later. The workspace's continuous integration checks the package against Quivers 0.96.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/interaction`. See the [changelog](CHANGELOG.md) for the changes in each version.
+The manifest gives version 0.1.0 and requires Quivers 0.95 or later. The workspace's continuous integration checks the package against Quivers 0.95.0 on Python 3.14. The registry name is `@aaronstevenwhite.io/interaction`. See the [changelog](CHANGELOG.md) for the changes in each version.
 
 ## License
 

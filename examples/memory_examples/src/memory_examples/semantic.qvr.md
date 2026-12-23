@@ -1,15 +1,21 @@
 ---
 title: "Random walks on a semantic network"
-description: "Checked reductions of the four network walks and the cluster-only walk of Abbott, Austerweil and Griffiths (2015)."
+description: "Checked reductions of the four network walks and the cluster-only walk of Abbott, Austerweil, and Griffiths (2015)."
 ---
+
+In a semantic fluency task a person names members of a category, and what is recorded is the order of the responses and the times between them. A random walk on a semantic network predicts such a record only through the first visits of the walk to eligible nodes, and so a translation of the walk must preserve the law of those first visits and of the steps between them. This page derives and tests the row for random walks in the coverage table for [semantic and associative memory](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/coverage/semantic_memory.qvr.md), stating each walk as a weighted relation whose weight at a record is the probability of that record.
 
 ## Abbott et al. 2015
 
-Abbott et al. (2015) compare four random walks on a semantic network. Let the columns of $M$ contain the outgoing probabilities, which are either uniform over edges or normalized association frequencies, and let the walk start with its node $v$ at the cue $c$. With indicator vectors $e_v$ and $e_c$ and a restart probability $\rho$, the vector of probabilities for the next node is $(1-\rho)Me_v+\rho Me_c$, each term of which is a `read`, and the weight of a branch is the corresponding entry.
+[Abbott et al. (2015)](https://doi.org/10.1037/a0038693) compare four random walks on a semantic network. Let the columns of $M$ contain the outgoing probabilities, which are either uniform over edges or normalized association frequencies, and let the walk start with its node $v$ at the cue $c$. With indicator vectors $e_v$ and $e_c$ and a restart probability $\rho$, the vector of probabilities for the next node is $(1-\rho)Me_v+\rho Me_c$, each term of which is a `read`, and the weight of a branch is the corresponding entry.
 
 A restarted step draws from the cue's column, so that the walk moves to a neighbor of the cue on that step. Inserting an additional observed step at the cue itself can change a first-hit time.
 
-The state of the observation consists of the step index, the eligible labels already emitted, and the index of the last first hit. Ineligible nodes and revisits advance the step index without emitting anything, and a first hit emits the label and the number of steps elapsed. With the same fixed horizon, every path over nodes has the same product of column probabilities in the two executions, and since the map from paths to observations is deterministic, the law of the full record is the same. The cluster-only walk substitutes the column of Eq. 6, with valid denominators within and between clusters.
+The state of the observation consists of the step index, the eligible labels already emitted, and the index of the last first hit. Ineligible nodes and revisits advance the step index without emitting anything, and a first hit emits the label and the number of steps elapsed. With the same fixed horizon, every path over nodes has the same product of column probabilities in the paper's walk and in the relation below, and since the map from paths to observations is deterministic, the law of the full record is the same. The cluster-only walk substitutes the column of Eq. 6, with valid denominators within and between clusters.
+
+The following block states the walk as a weighted relation that reads one tick per step and writes what the step emits, over a network of six nodes. In the network walks, node 0 is the cue, nodes 1 to 4 are eligible responses, and node 5 is an ineligible associate, and in the cluster-only walk all six nodes are eligible, the clusters are $\{0, 1\}$ and $\{2, 3, 4, 5\}$, and $p = .25$. These networks are chosen here for the check and are not those of the paper.
+
+The property checks that the records of five steps of each walk have total mass one at $\rho = 0$ and $\rho = 0.2$. The two tests compare the masses of six records of each walk with the values that `checks/test_semantic_references.py` derives by enumerating every path in exact rational arithmetic. All comparisons are in double precision to within $10^{-12}$.
 
 ```qvr
 import std.strings as S
@@ -148,7 +154,7 @@ property "each walk's records have total mass one" [numbers=float64] forall (rho
     expect total_mass(Clusters, rho) == 1.0 within 1e-12
 
 # The values that enumeration of every path in exact rationals gives in
-# human-memory-notes/derivations/abbott.py, our own.
+# checks/test_semantic_references.py, which checks them here.
 test "record masses of the four network walks against path enumeration" [numbers=float64] =
     expect network_masses(Uniform, 0.0) == [0.0023148148148148147, 0.03009259259259259, 0.009259259259259259, 0.02546296296296296, 0.07175925925925926, 0.001736111111111111] within 1e-12
     expect network_masses(Uniform, 0.2) == [0.002128703703703704, 0.025944675925925927, 0.006016666666666667, 0.021288136574074076, 0.06097922453703704, 0.001690451388888889] within 1e-12
@@ -159,7 +165,11 @@ test "record masses of the cluster-only walk against path enumeration" [numbers=
     expect cluster_masses() == [0.006591796875, 0.0001220703125, 0.00048828125, 0.0, 0.000732421875, 9.1552734375e-05] within 1e-12
 ```
 
-The restriction on elapsed time is substantive. The paper's simulation compares the latent steps of the walk with the patterns of human inter-response times only after normalization ([Abbott et al., 2015, Eqs. 2–4 and 6](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#abbott-et-al-2015)).
+The record counts steps and gives no elapsed time. The paper's simulation compares the latent steps of the walk with the patterns of human inter-response times only after normalization ([Abbott et al., 2015, Eqs. 2–4 and 6](https://doi.org/10.1037/a0038693)).
 
-This translation uses one mechanism across graph weights, restart conditions, and response sets. The paper's walk on a graph and its walk on a similarity space have different weight matrices. The simulations agree only partially with the behavioral signatures of patch departure, which leaves room for competing search policies. A request for a hint that depends on the progress of the search would change the experiment, and equality in that experiment would require the same laws for acquiring and using hints ([Abbott et al., 2015, Figs. 1–5 and Discussion](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#abbott-et-al-2015)).
+This translation uses one mechanism across graph weights, restart conditions, and response sets. The paper's walk on a graph and its walk on a similarity space have different weight matrices. Each of the four walks produces the basic behavioral signatures of patch departure, though Abbott et al. caution that the mimicry may not be complete, which leaves room for competing search policies. A request for a hint that depends on the progress of the search would change the experiment, and equality in that experiment would require the same laws for acquiring and using hints ([Abbott et al., 2015, Figs. 1–5 and Discussion](https://doi.org/10.1037/a0038693)).
+
+## References
+
+- Abbott, J. T., Austerweil, J. L., & Griffiths, T. L. (2015). Random walks on semantic networks can resemble optimal foraging. *Psychological Review*, 122(3), 558–569. [doi:10.1037/a0038693](https://doi.org/10.1037/a0038693)
 

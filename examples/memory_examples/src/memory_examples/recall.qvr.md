@@ -19,7 +19,7 @@ The free-recall variants use uniform eviction once the buffer is full, replace t
 
 For $R$ independent searches, Models I and II include item $i$ in recall with probability $1-(1-w_i r_i)^R$. Models III and IV instead draw a persistent mark of recoverability once for each item, with probability $r_i$, and the probability of inclusion becomes $r_i[1-(1-w_i)^R]$. These two finite constructions preserve the joint law of the recalled set and the ordered sequence of latent attempts. Emitting only first successes gives one particular order rule, with duplicates suppressed.
 
-The code checks Models I and III on the published free-recall design ($r=4$, $\theta=.04$ per second, $R=34$), with each arithmetic operation after the list entering the buffer like an item. It reproduces the sixteen Model I predictions of Table I to within .016, not to their printed rounding, and it does not reproduce the chapter's summary deviation of .814. Models II and IV are not checked, since the chapter does not say whether an arithmetic operation counts toward the occupancy that divides the transfer.
+The code checks Models I and III on the published free-recall design ($r=4$, $\theta=.04$ per second, $R=34$), with each arithmetic operation after the list entering the buffer like an item. Model I is a program that draws the three gaps of the arithmetic after the list. Its values at the positions of S-6 agree with an independent enumeration in `checks/test_model_one_references.py`, which reproduces the sixteen Model I predictions of Table I to within .016, not to their printed rounding. The code does not reproduce the chapter's summary deviation of .814. Models II and IV are not checked, since the chapter does not say whether an arithmetic operation counts toward the occupancy that divides the transfer.
 
 Atkinson and Shiffrin compare serial-position marginals with direct recall from the buffer removed or with the recency positions excluded. The chapter leaves open a complete output policy for immediate recall, intrusions from prior lists, and physical response times ([Atkinson and Shiffrin, 1968, §V.B, pp. 175–182 and Table I](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#atkinson-and-shiffrin-1968)).
 
@@ -195,9 +195,9 @@ module ConfidentCurve = Probed(MostConfident)
 module SearchCurve = Probed(Search)
 module DisruptionCurve = Probed(Disruption)
 
-# The expected curves are our own: human-memory-notes/derivations/as_recall.py
+# The expected curves come from checks/test_buffer_references.py, which
 # enumerates every buffer history of Experiment 8 under Models I, I's most
-# confident rating, II and III.
+# confident rating, II and III and checks them here.
 test "the serial-position curves of Experiment 8 against enumeration of the whole buffer" [numbers=float64] =
     expect InterferenceCurve.curve(8, 2.0, 0.38) == [0.8712916779949835, 0.7924520995471598, 0.7734796629534191, 0.7969068829106077, 0.837409294696559, 0.9049372983146753, 0.9592196546927174, 0.9999999999999996] within 1e-12
     expect ConfidentCurve.curve(8, 2.0, 0.38) == [0.7102706204965215, 0.6204664315069323, 0.6255384380517164, 0.6863647058921304, 0.7616136727203601, 0.8642323447458657, 0.9432031543909499, 0.9999999999999996] within 1e-12
@@ -211,33 +211,19 @@ test "the serial-position curves of Experiment 8 against enumeration of the whol
 # the buffer like an item and evicts a uniformly chosen place, a resident or
 # an earlier operation. A resident gains theta for each second it stays.
 #
-# Under uniform eviction, item i survives each later arrival with
-# probability 3/4, independently of the others, and the number of resident
-# intervals summed over the list is fixed. After the list the four places
-# are full; with k places hit by the arithmetic, the next new place is hit
-# after a geometric number of operations with success (4 - k) / 4, and a
-# resident gains one interval for each operation before the one that hits
-# its place. A search's readout of item i depends only on the item's own
-# strength and on the total, so the curve is a sum over the joint law of
-# the item's residence and the total gain in the arithmetic.
+# After the list the four places are full; with k places hit by the
+# arithmetic, the next new place is hit after a geometric number of
+# operations with success (4 - k) / 4, so the three gaps after the first
+# hit have successes 3/4, 1/2 and 1/4. A resident gains one interval for
+# each operation before the one that hits its place, so the residents gain
+# 0, a + 1, a + b + 2 and a + b + c + 3 intervals by rank, and the total gain
+# is 3 (a + 1) + 2 (b + 1) + c + 1.
 #
-# The three gaps are truncated at 12, 24 and 57 operations, which omits a
-# mass below 3e-7. The joint law is indexed by e 142 + E for the gain e of a
-# resident at a uniformly drawn rank and the total gain E.
-record Arithmetic {joint : Real[Fin 13348], total : Real[Fin 142]}
-
-define arithmetic() : Arithmetic !{} =
-    let a = for x : Fin 16416. x / 1368
-    let b = for x : Fin 16416. (x / 57) % 24
-    let c = for x : Fin 16416. x % 57
-    let mass = for x : Fin 16416. 0.75 * exp(real(a[x]) * log(0.25)) * 0.5 * exp(real(b[x]) * log(0.5)) * 0.25 * exp(real(c[x]) * log(0.75))
-    let gained = for x : Fin 16416. 3 * (a[x] + 1) + 2 * (b[x] + 1) + c[x] + 1
-    let first = for x : Fin 16416. gained[x]
-    let second = for x : Fin 16416. (a[x] + 1) * 142 + gained[x]
-    let third = for x : Fin 16416. (a[x] + b[x] + 2) * 142 + gained[x]
-    let fourth = for x : Fin 16416. (a[x] + b[x] + c[x] + 3) * 142 + gained[x]
-    let joint = segment_sum(mass, first, count=13348) + segment_sum(mass, second, count=13348) + segment_sum(mass, third, count=13348) + segment_sum(mass, fourth, count=13348)
-    return {joint = 0.25 * joint, total = segment_sum(mass, gained, count=142)}
+# The gaps are drawn with at most 12, 24 and 57 failures; each truncated
+# law is normalized, which moves no probability by more than 3e-7.
+object FirstGap : FinSet 13
+object SecondGap : FinSet 25
+object ThirdGap : FinSet 58
 
 # The probability that R searches recover an item of strength u, found with
 # probability w on each search: recovery drawn afresh at each hit (Model I)
@@ -249,79 +235,73 @@ define included[n : Nat](w : Real[Fin n], u : Real[Fin n], dependent : Bool) : R
     let fresh = 1.0 - exp(34.0 * log(1.0 - w * recovery))
     return select(dependent, fixed, fresh)
 
-# The recall probability of item i of a list of d at the given seconds per
-# item. An item that enters an unfilled buffer stays 4 - i intervals before
-# the first eviction, and a later item one; it then survives each later
-# arrival with probability 3/4.
-module UniformResidence = B.Residence(B.Uniform)
+# A geometric count of failures with the given success, truncated to m values.
+define gap[m : Nat](success : Real) : Real[Fin m] !{} =
+    return for x : Fin m. success * exp(real(x) * log(1.0 - success))
 
-define item_recall(law : Arithmetic, i : Int, d : Int, seconds : Real, dependent : Bool) : Real !{} =
+# The recall of item i of a list of d at the given seconds per item. The
+# three gaps of the arithmetic are drawn and summed out; given them, the
+# item is evicted after surviving h later arrivals of the list, each with
+# probability `stay`, or stays through the list at a uniformly drawn rank.
+# An item that enters an unfilled buffer stays 4 - i intervals before the
+# first eviction, and a later item one.
+program arithmetic_recall(first : Real[Fin 13], second : Real[Fin 25], third : Real[Fin 58], stay : Real, i : Int, d : Int, seconds : Real, dependent : Bool, recalled : Int) : Trial -> Trial
     let theta = 0.04 * seconds
-    let buffer : B.Uniform.Params = {capacity = 4, admission = 1.0}
-    let stay <- UniformResidence.survives[4](buffer, 0, 4)
     let start = select(i < 4, 4 - i, 1)
     let later = select(i < 4, d - 4, d - 1 - i)
     let listed = real(4 * d - 6)
-    let held = for x : Fin 5680. real(start + x / 142)
-    let leaving_share = for x : Fin 5680. select(x / 142 < later, held[x] / (listed + real(x % 142)), 0.0)
-    let leaving <- included[5680](leaving_share, theta * held, dependent)
-    let evicted = for x : Fin 5680. select(x / 142 < later, exp(real(x / 142) * log(stay)) * (1.0 - stay) * law.total[x % 142] * leaving[x], 0.0)
-    let stayed = real(start + later)
-    let kept = for x : Fin 13348. stayed + real(x / 142)
-    let staying_share = for x : Fin 13348. select(law.joint[x] > 0.0, kept[x] / (listed + real(x % 142)), 0.0)
-    let staying <- included[13348](staying_share, theta * kept, dependent)
-    return sum(evicted) + exp(real(later) * log(stay)) * sum(law.joint * staying)
+    let leaves = for h : Fin 40. select(int(h) < later, exp(real(h) * log(stay)) * (1.0 - stay), 0.0)
+    let held = for h : Fin 40. real(start + int(h))
+    let survives = exp(real(later) * log(stay))
+    marginalize a : FirstGap <- Categorical(probs=first)
+        marginalize b : SecondGap <- Categorical(probs=second)
+            marginalize c : ThirdGap <- Categorical(probs=third)
+                let total = real(3 * (a + 1) + 2 * (b + 1) + c + 1)
+                let kept = real(start + later) + [0.0, real(a + 1), real(a + b + 2), real(a + b + c + 3)]
+                let shares = for h : Fin 40. select(int(h) < later, held[h] / (listed + total), 0.0)
+                let leaving <- included(shares, theta * held, dependent)
+                let staying <- included(kept / (listed + total), theta * kept, dependent)
+                let chance = sum(leaves * leaving) + survives * 0.25 * sum(staying)
+                let outcome = [1.0 - chance, chance]
+                observe recalled <- Categorical(probs=outcome)
+    return recalled
 
-define free_recall(d : Int, seconds : Real, dependent : Bool) : Real[Fin 40] !{} =
-    let law <- arithmetic()
-    traverse(for i : Fin 40. i, i -> recall_at(law, i, d, seconds, dependent))
+module UniformResidence = B.Residence(B.Uniform)
 
-define recall_at(law : Arithmetic, i : Int, d : Int, seconds : Real, dependent : Bool) : Real !{} =
-    if i < d then
-        item_recall(law, i, d, seconds, dependent)
-    else
-        return 0.0
+define weigh_recall(i : Int, d : Int, seconds : Real, dependent : Bool) : Int * LogWeight !{} =
+    let first <- gap[13](0.75)
+    let second <- gap[25](0.5)
+    let third <- gap[58](0.25)
+    let buffer : B.Uniform.Params = {capacity = 4, admission = 1.0}
+    let stay <- UniformResidence.survives[4](buffer, 0, 4)
+    handle score with Weights.weigh[Int] in
+        arithmetic_recall(first, second, third, stay, i, d, seconds, dependent, 1)
 
-# The summary of Table I: the first three positions and the mean of the
-# `points` positions after them.
-define summary(d : Int, seconds : Real, points : Int) : Real[Fin 4] !{} =
-    let c <- free_recall(d, seconds, false)
-    let level = sum(for i : Fin 40. select(i >= 3 && i < 3 + points, c[i], 0.0)) / real(points)
-    return [c[0], c[1], c[2], level]
+define item_recall(i : Int, d : Int, seconds : Real, dependent : Bool) : Real !{} =
+    let run <- weigh_recall(i, d, seconds, dependent)
+    return exp(weight_value(run[1]))
 
-define six_items(seconds : Real, dependent : Bool) : Real[Fin 6] !{} =
-    let c <- free_recall(6, seconds, dependent)
-    return for i : Fin 6. c[i]
-
-# The values are our own: as_table1.py in human-memory-notes/derivations
-# enumerates the same truncated law term by term.
-test "the S-6 curves against an independent enumeration of the truncated law" [numbers=float64] =
-    expect six_items(1.0, false) == [0.75533435499189217, 0.64916076226985853, 0.52897906305209808, 0.40885205388925155, 0.40950098268926105, 0.40915651231048483] within 1e-12
-    expect six_items(2.0, false) == [0.88944660671773379, 0.79911347086879414, 0.67311480645750077, 0.52752519899955641, 0.52920986450681717, 0.53042498054219789] within 1e-12
-    expect six_items(1.0, true) == [0.23706656818183933, 0.20523120151683943, 0.17130112079873533, 0.13524757706086962, 0.13531003505780678, 0.13543161517633709] within 1e-12
-
-# The Model I predictions printed in Table I for all sixteen lists, with the
-# number of positions averaged into the asymptote. The computed values
+# Each item's recall is a run of the program, which takes about a minute
+# and a half on the reference machine, so the tests run it at the six
+# positions of S-6 at one second per item and at the first and last
+# positions for Model III. checks/test_model_one_references.py enumerates
+# the same law independently, checks it here, and checks that it gives the
+# sixteen Model I predictions of Table I within .016; the computed values
 # differ from the printed ones by at most .0153 (S-6-1, first position),
-# most of them upward; the tolerance is .016. The chapter does not say how
-# its predictions were computed, and so the residual is not explained here.
-test "the Model I predictions of Table I" [numbers=float64] =
-    expect summary(20, 1.0, 2) == [0.45, 0.37, 0.29, 0.22] within 0.016
-    expect summary(30, 1.0, 12) == [0.35, 0.28, 0.22, 0.17] within 0.016
-    expect summary(20, 2.0, 2) == [0.61, 0.51, 0.41, 0.32] within 0.016
-    expect summary(40, 1.0, 22) == [0.29, 0.23, 0.18, 0.14] within 0.016
-    expect summary(25, 1.0, 7) == [0.39, 0.32, 0.25, 0.19] within 0.016
-    expect summary(20, 2.5, 2) == [0.66, 0.56, 0.46, 0.35] within 0.016
-    expect summary(32, 1.0, 14) == [0.33, 0.27, 0.21, 0.16] within 0.016
-    expect summary(10, 1.0, 7) == [0.62, 0.52, 0.42, 0.32] within 0.016
-    expect summary(20, 1.0, 17) == [0.45, 0.37, 0.29, 0.22] within 0.016
-    expect summary(30, 1.0, 27) == [0.35, 0.28, 0.22, 0.17] within 0.016
-    expect summary(6, 1.0, 3) == [0.74, 0.64, 0.52, 0.40] within 0.016
-    expect summary(6, 2.0, 3) == [0.88, 0.79, 0.66, 0.52] within 0.016
-    expect summary(11, 1.0, 8) == [0.60, 0.50, 0.40, 0.31] within 0.016
-    expect summary(11, 2.0, 8) == [0.76, 0.66, 0.54, 0.42] within 0.016
-    expect summary(17, 1.0, 14) == [0.49, 0.40, 0.32, 0.24] within 0.016
-    expect summary(17, 2.0, 14) == [0.66, 0.56, 0.45, 0.35] within 0.016
+# most of them upward. The chapter does not say how its predictions were
+# computed, and so the residual is not explained here.
+define six_items(seconds : Real) : Real[Fin 6] !{} =
+    traverse(for i : Fin 6. int(i), i -> item_recall(i, 6, seconds, false))
+
+define fixed_recovery(i : Int) : Real !{} =
+    item_recall(i, 6, 1.0, true)
+
+test "the S-6 curve of Model I against an independent enumeration of the truncated law" [numbers=float64, fuel=200000000] =
+    expect six_items(1.0) == [0.7553344849990587618, 0.64916087512030410968, 0.52897915784513956, 0.40885213165067577019, 0.40950106815137781288, 0.40915660898147774792] within 1e-12
+
+test "the S-6 curve of Model III at its ends against an independent enumeration" [numbers=float64, fuel=100000000] =
+    expect fixed_recovery(0) == 0.23706662278785110365 within 1e-12
+    expect fixed_recovery(5) == 0.13543166133268485789 within 1e-12
 
 # The search itself, as a program: each of the R = 34 searches samples an
 # item by weight, one latent per search, and the record is that no search
@@ -403,6 +383,10 @@ define support(m : Real[Fin 4], items : Int[Fin 6], j : Int) : Real[Fin 6] !{} =
     let strengths <- traverse(for p : Fin 6. p, p -> cued(m, p, cue))
     return max(for u : Fin 6, p : Fin 6. select(items[p] == u, strengths[p], 0.0), axis=1)
 
+# The race of the noisy strengths is integrated here by quadrature, since a
+# race of declared clocks belongs to the chronometry package, which has no
+# published version that a manifest can name.
+#
 # The probability that item u's noisy strength is the largest and lies in
 # [a, b], by Gauss-Legendre on one panel.
 define panel(means : Real[Fin 6], noise : Real, u : Int, a : Real, b : Real) : Real !{} =

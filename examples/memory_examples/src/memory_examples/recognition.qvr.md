@@ -17,6 +17,7 @@ With matched criteria and process probabilities across paired inclusion and excl
 import std.data as D
 import memory_mechanisms.association as A
 import memory_mechanisms.recognition as Rec
+import std.weights as Weights
 
 module DualRoc = Rec.Roc(Rec.DualProcess)
 
@@ -28,41 +29,49 @@ define fixture() : Rec.Strengths !{} =
 define criteria() : Real[Fin 5] !{} =
     return [-0.8, -0.2, 0.3, 0.8, 1.4]
 
+# The probability that equal-variance Gaussian familiarity with the given
+# mean exceeds each of the k criteria.
+define upper_tails[k : Nat](mean : Real, cuts : Real[Fin k]) : Real[Fin k] !{} =
+    return for j : Fin k. ndtr(mean - cuts[j])
+
 # The cumulative acceptance of the audit, R + (1 - R) U_j when recollection
 # is routed to the top and (1 - R) U_j when it is routed to the bottom.
-define acceptance(p : Rec.Strengths, cuts : Real[Fin 5], item : Rec.Item, question : Rec.Question, boundary : Int) : Real !{} =
+define acceptance[k : Nat](p : Rec.Strengths, cuts : Real[Fin k], item : Rec.Item, question : Rec.Question, boundary : Int) : Real !{} =
     let recalled <- Rec.recollection(p, item)
     let mean <- Rec.familiarity(p, item)
     let end <- Rec.endpoint(item, question)
-    let tails <- Rec.upper_tails(mean, cuts)
-    let routed = select(end == 5, recalled, 0.0)
+    let tails <- upper_tails[k](mean, cuts)
+    let top = end == Rec.SureOld
+    let routed = select(top, recalled, 0.0)
+    let count = sum(for j : Fin k. 1)
+    let tail = sum(for j : Fin k. select(int(j) + 1 == boundary, tails[j], 0.0))
     if boundary == 0 then
         return 1.0
     else
-        if boundary == 6 then
+        if boundary == count + 1 then
             return 0.0
         else
-            return routed + (1.0 - recalled) * tails[boundary]
+            return routed + (1.0 - recalled) * tail
 
 # The confidence law as differences of cumulative acceptance between
 # neighbouring boundaries.
 module Cumulative : Rec.Recognition
     export family Params : Type = Rec.Strengths
     export family Status : Type = Rec.Tested
-    export define mass(p : Rec.Strengths, status : Rec.Tested, cuts : Real[Fin 5], category : Int) : Real !{} =
-        let low <- acceptance(p, cuts, status.item, status.question, category)
-        let high <- acceptance(p, cuts, status.item, status.question, category + 1)
+    export define mass[k : Nat](p : Rec.Strengths, status : Rec.Tested, cuts : Real[Fin k], category : Int) : Real !{} =
+        let low <- acceptance[k](p, cuts, status.item, status.question, category)
+        let high <- acceptance[k](p, cuts, status.item, status.question, category + 1)
         return low - high
 
 define drawn_mass(item : Rec.Item, question : Rec.Question, category : Int) : Real !{} =
     let p <- fixture()
     let cuts <- criteria()
-    Rec.DualProcess.mass(p, {item = item, question = question}, cuts, category)
+    Rec.DualProcess.mass[5](p, {item = item, question = question}, cuts, category)
 
 define cumulative_mass(item : Rec.Item, question : Rec.Question, category : Int) : Real !{} =
     let p <- fixture()
     let cuts <- criteria()
-    Cumulative.mass(p, {item = item, question = question}, cuts, category)
+    Cumulative.mass[5](p, {item = item, question = question}, cuts, category)
 
 property "drawing recollection and familiarity gives the audit's confidence law" [numbers=float64] forall (item : Rec.Item, question : Rec.Question, category : Int in [0, 1, 2, 3, 4, 5]) =
     expect drawn_mass(item, question, category) == cumulative_mass(item, question, category) within 1e-12
@@ -111,54 +120,56 @@ The vectors and parameters printed in Fig. 1 give odds of $11027/12000$ for the 
 
 ```qvr
 # The parameters of Fig. 1, with u* = .5 and two storage attempts per
-# feature, and a distractor for the two-feature study below.
-define design(first : Int, second : Int) : Rec.RemDesign !{} =
-    return {known_rate = 0.4, copying = 0.7, attempt_rate = 0.5, attempts = 2, distractor = [first, second]}
+# feature.
+define design() : Rec.RemParams !{} =
+    return {known_rate = 0.4, copying = 0.7, attempt_rate = 0.5, attempts = 2}
 
-define features(values : Int[Fin 4]) : D.List[String] !{} =
-    let names <- traverse(values, Rec.name)
-    let empty : D.List[String] = D.Nil
-    return D.Cons(names[0], D.Cons(names[1], D.Cons(names[2], D.Cons(names[3], empty))))
-
-define likelihood(probe : D.List[String], image : D.List[String]) : Real !{} =
-    let p <- design(2, 3)
-    Rec.likelihood(p, probe, image)
+define likelihood(probe : Int[Fin 4], image : Int[Fin 4]) : Real !{} =
+    let p <- design()
+    Rec.likelihood[4](p, probe, image)
 
 # The odds pool the likelihood ratios of the images: a trace memory whose
 # match is the ratio and whose content is their sum.
 module Images : A.TraceMemory
-    export family Trace : Type = D.List[String]
-    export family Cue : Type = D.List[String]
+    export family Trace : Type = Int[Fin 4]
+    export family Cue : Type = Int[Fin 4]
     export family Content : Type = Real
     export define zero() : Real !{} =
         return 0.0
-    export define match(probe : D.List[String], image : D.List[String]) : Real !{} =
+    export define match(probe : Int[Fin 4], image : Int[Fin 4]) : Real !{} =
         likelihood(probe, image)
-    export define accumulate(total : Real, ratio : Real, image : D.List[String]) : Real !{} =
+    export define accumulate(total : Real, ratio : Real, image : Int[Fin 4]) : Real !{} =
         return total + ratio
 
 module PooledImages = A.Pooled(Images)
 
-define odds(probe : D.List[String], images : D.List[D.List[String]]) : Real !{} =
+define odds(probe : Int[Fin 4], images : D.List[Int[Fin 4]]) : Real !{} =
     let total <- PooledImages.read(probe, images)
     let n <- D.length(images)
     return total / real(n)
 
 define figure_odds(target : Bool) : Real !{} =
-    let first <- features([0, 1, 0, 3])
-    let second <- features([2, 2, 1, 0])
-    let empty : D.List[D.List[String]] = D.Nil
-    let images = D.Cons(first, D.Cons(second, empty))
+    let empty : D.List[Int[Fin 4]] = D.Nil
+    let images = D.Cons([0, 1, 0, 3], D.Cons([2, 2, 1, 0], empty))
     if target then
-        let probe <- features([6, 1, 1, 3])
-        odds(probe, images)
+        odds([6, 1, 1, 3], images)
     else
-        let probe <- features([2, 3, 4, 3])
-        odds(probe, images)
+        odds([2, 3, 4, 3], images)
+
+# The odds of the core computation over the same two images.
+define core_odds(target : Bool) : Real !{} =
+    let p <- design()
+    let images = [[0, 1, 0, 3], [2, 2, 1, 0]]
+    if target then
+        Rec.odds[4, 2](p, [6, 1, 1, 3], images)
+    else
+        Rec.odds[4, 2](p, [2, 3, 4, 3], images)
 
 test "Fig. 1 odds" [numbers=float64] =
     expect figure_odds(false) == 0.91891666666666667 within 1e-12
     expect figure_odds(true) == 5.3823888888888889 within 1e-12
+    expect core_odds(false) == 0.91891666666666667 within 1e-12
+    expect core_odds(true) == 5.3823888888888889 within 1e-12
 ```
 
 For a fixed finite set of studied feature vectors and test probes, the encoding law of REM.1 also has an exact finite quotient. At each coordinate, the quotient keeps zero and the feature values that can ever be compared, and it pools the remaining positive values into one symbol. An encoding attempt at an empty coordinate succeeds with probability $u^*$, in which case it copies the input with probability $c$ and otherwise draws from a geometric base rate. The pooled symbol receives the sum of the probabilities of all the values collapsed into it, and a filled coordinate retains its value.
@@ -168,24 +179,97 @@ Any collapsed value at a queried coordinate always gives the same mismatch facto
 The code checks the quotient on the first two features of the two words of Fig. 1, with two storage attempts per feature, not on the four features of the figure, whose enumeration runs for about an hour. Two features still exercise the dependence that the shared store induces between the two test probes. A second distractor, which shares its first value with the target, exercises the case in which two probes share a value at a coordinate. The expected values are our own enumeration of every stored image, not values from the source.
 
 ```qvr
+object Trial : FinSet 1
+object Stored : FinSet 4
+
+object Flag : FinSet 2
+object Drawn : FinSet 3
+
+# What a coordinate of a word with the studied value stores against the two
+# probes, as `Rec.stores` draws it against one: whether the coordinate is
+# filled, whether it copies the studied value, and otherwise which value the
+# base rate draws, the distractor's, the target's or another. The class is
+# observed: unfilled (0), the distractor's value (1), the target's value
+# (2), or another value (3). A target value equal to the distractor's has
+# no class of its own and is counted as the distractor's.
+program two_probe_stores(p : Rec.RemParams, studied : Int, d : Int, t : Int, class : Int) : Trial -> Trial
+    let unfilled = exp(real(p.attempts) * log(1.0 - p.attempt_rate))
+    let fill = [unfilled, 1.0 - unfilled]
+    let copy = [1.0 - p.copying, p.copying]
+    let rate_d <- Rec.base_rate(p.known_rate, d)
+    let rate_t <- Rec.base_rate(p.known_rate, t)
+    let own_t = select(t == d, 0.0, rate_t)
+    let values = [rate_d, own_t, 1.0 - rate_d - own_t]
+    let copied_class = select(studied == d, 1, select(studied == t, 2, 3))
+    marginalize filled : Flag <- Categorical(probs=fill)
+        marginalize copied : Flag <- Categorical(probs=copy)
+            marginalize value : Drawn <- Categorical(probs=values)
+                let reached = select(filled == 0, 0, select(copied == 1, copied_class, value + 1))
+                let outcome = for r : Fin 4. select(r == reached, 1.0, 0.0)
+                observe class <- Categorical(probs=outcome)
+    return class
+
+define two_probe_weight(p : Rec.RemParams, studied : Int, d : Int, t : Int, class : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        two_probe_stores(p, studied, d, t, class)
+
+# The law of the four classes, read from the program.
+define two_probe_law(p : Rec.RemParams, studied : Int, d : Int, t : Int) : Real[Fin 4] !{} =
+    traverse(for r : Fin 4. int(r), r -> at(r))
+where
+    define at(class : Int) : Real !{} =
+        let run <- two_probe_weight(p, studied, d, t, class)
+        return exp(weight_value(run[1]))
+
+# The ratio that each class contributes against a probe at one coordinate.
+define class_ratios(p : Rec.RemParams, shown : Int, d : Int, t : Int) : Real[Fin 4] !{} =
+    let rate <- Rec.base_rate(p.known_rate, shown)
+    let c = p.copying
+    let matched = 1.0 - c + c / rate
+    return [1.0, select(d == shown, matched, 1.0 - c), select(t == shown, matched, 1.0 - c), 1.0 - c]
+
 # Study and test: the stored class of each feature of each image is drawn
 # from its law, the odds of both probes are read from the four classes, and
 # the record of both responses is observed at once, so that the four
 # records receive the joint law that the shared store induces. A record is
 # numbered 2 r + a for the rejection r of the distractor and the acceptance
 # a of the target.
+program study_and_test(first : Real[Fin 2, Fin 4], second : Real[Fin 2, Fin 4], against_d : Real[Fin 2, Fin 4], against_t : Real[Fin 2, Fin 4], record : Int) : Trial -> Trial
+    let first0 = first[0]
+    let first1 = first[1]
+    let second0 = second[0]
+    let second1 = second[1]
+    marginalize a : Stored <- Categorical(probs=first0)
+        marginalize b : Stored <- Categorical(probs=first1)
+            marginalize c : Stored <- Categorical(probs=second0)
+                marginalize e : Stored <- Categorical(probs=second1)
+                    let odds_d = 0.5 * (against_d[0, a] * against_d[1, b] + against_d[0, c] * against_d[1, e])
+                    let odds_t = 0.5 * (against_t[0, a] * against_t[1, b] + against_t[0, c] * against_t[1, e])
+                    let rejects = select(odds_d < 1.0, 1, 0)
+                    let accepts = select(odds_t > 1.0, 1, 0)
+                    let outcome = for r : Fin 4. select(r / 2 == rejects && r % 2 == accepts, 1.0, 0.0)
+                    observe record <- Categorical(probs=outcome)
+    return record
+
+define tested(first : Real[Fin 2, Fin 4], second : Real[Fin 2, Fin 4], against_d : Real[Fin 2, Fin 4], against_t : Real[Fin 2, Fin 4], record : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        study_and_test(first, second, against_d, against_t, record)
+
+# The two studied words of Fig. 1 on their first two features, (6, 1) and
+# (3, 2); the target is the first word.
 define recognition(d : Int[Fin 2], rejected : Bool, accepted : Bool) : Real !{} =
-    let p <- design(d[0], d[1])
-    let t <- Rec.target()
-    let against_d <- Rec.ratio_table(p, d)
-    let against_t <- Rec.ratio_table(p, t)
-    let first <- Rec.image_law(p, 0)
-    let second <- Rec.image_law(p, 1)
-    let run <- Rec.tested(first, second, against_d, against_t, 2 * select(rejected, 1, 0) + select(accepted, 1, 0))
+    let p <- design()
+    let t = [6, 1]
+    let words = [[6, 1], [3, 2]]
+    let first <- traverse(for k : Fin 2. int(k), k -> two_probe_law(p, words[0, k], d[k], t[k]))
+    let second <- traverse(for k : Fin 2. int(k), k -> two_probe_law(p, words[1, k], d[k], t[k]))
+    let against_d <- traverse(for k : Fin 2. int(k), k -> class_ratios(p, d[k], d[k], t[k]))
+    let against_t <- traverse(for k : Fin 2. int(k), k -> class_ratios(p, t[k], d[k], t[k]))
+    let run <- tested(first, second, against_d, against_t, 2 * select(rejected, 1, 0) + select(accepted, 1, 0))
     return exp(weight_value(run[1]))
 
-# The values are our own: rem.py in human-memory-notes/derivations enumerates
-# every stored value up to 90 without pooling. The source prints no law of
+# checks/test_rem_references.py derives these values by enumerating every
+# stored value in exact rational arithmetic. The source prints no law of
 # records for this design.
 test "the law of the four records of the Fig. 1 study against enumeration of every stored value" [numbers=float64] =
     expect recognition([2, 3], false, false) == 0.036276427664756604 within 1e-12
@@ -200,6 +284,61 @@ test "the law of the four records when the distractor shares a value with the ta
     expect recognition([6, 3], false, true) == 0.53670128739744016 within 1e-12
     expect recognition([6, 3], true, false) == 0.28861847276220631 within 1e-12
     expect recognition([6, 3], true, true) == 0.158317032 within 1e-12
+
+# A coordinate whose studied value is the value of both probes (3). A copy
+# is the distractor's class and the target's class has no mass, so with
+# u = (1 - 1/2)^2 = 1/4 unfilled, c = 0.7 and the base rate
+# r = 0.4 (0.6)^2 = 0.144 the law is [u, (1 - u)(c + (1 - c) r), 0,
+# (1 - u)(1 - c)(1 - r)] = [0.25, 0.5574, 0, 0.1926].
+define shared_value_law() : Real[Fin 4] !{} =
+    let p <- design()
+    two_probe_law(p, 3, 3, 3)
+
+test "a stored value that both probes share is counted as the distractor's" [numbers=float64] =
+    expect shared_value_law() == [0.25, 0.5574, 0.0, 0.1926] within 1e-15
+
+# The Fig. 1 study as a recognition model: the two words on their first two
+# features, rated by the number of criteria that the odds exceed.
+record FigureStudy {params : Rec.RemParams, distractor : Int[Fin 2]}
+
+module Figure : Rec.Recognition
+    export family Params : Type = FigureStudy
+    export family Status : Type = Rec.Probe
+    export define mass[k : Nat](p : FigureStudy, status : Rec.Probe, criteria : Real[Fin k], category : Int) : Real !{} =
+        let words = [[6, 1], [3, 2]]
+        case status
+            Rec.Target =>
+                Rec.rem_mass[2, 2, 81, k](p.params, words, [6, 1], criteria, category)
+            Rec.Distractor =>
+                Rec.rem_mass[2, 2, 81, k](p.params, words, p.distractor, criteria, category)
+
+module FigureLaws = Rec.Laws(Figure)
+
+define figure(first : Int, status : Rec.Probe, category : Int) : Real !{} =
+    let p <- design()
+    Figure.mass[5]({params = p, distractor = [first, 3]}, status, [0.5, 0.8, 1.0, 1.5, 3.0], category)
+
+define target_hit() : Real !{} =
+    let p <- design()
+    FigureLaws.rate[5]({params = p, distractor = [2, 3]}, Rec.Target, [1.0, 1.0, 1.0, 1.0, 1.0], 5)
+
+# checks/test_rem_references.py derives these values by enumerating every
+# stored value in exact rational arithmetic.
+test "the rated REM law of the Fig. 1 study against exact rational arithmetic" [numbers=float64] =
+    expect figure(2, Rec.Target, 0) == 0.21962550959625832 within 1e-12
+    expect figure(2, Rec.Target, 3) == 0.145269657 within 1e-12
+    expect figure(2, Rec.Target, 5) == 0.53527366239744 within 1e-12
+    expect figure(2, Rec.Distractor, 0) == 0.72735244022016 within 1e-12
+    expect figure(2, Rec.Distractor, 1) == 0.17270272627968 within 1e-12
+    expect figure(2, Rec.Distractor, 5) == 0.00596827185984 within 1e-12
+    expect figure(6, Rec.Distractor, 0) == 0.3506520035260758 within 1e-12
+    expect figure(6, Rec.Distractor, 2) == 0.019648082716130562 within 1e-12
+    expect figure(6, Rec.Distractor, 5) == 0.536603978077248 within 1e-12
+
+# The joint law of the Fig. 1 records gives a hit with probability
+# 0.018858813095563396 + 0.6761595063018766.
+test "the rate of the target above one is the hit rate of the joint law" [numbers=float64] =
+    expect target_hit() == 0.69501831939744 within 1e-12
 ```
 
 The later variants each add a mechanism. REM.2 concatenates pairs and compares both half-images when one word is recognized. Flattening those halves reproduces the single-word odds, while recalling the word's associate requires the identity of the pair. REM.3 compares the studied pair against previously encoded pairs to decide whether to add an image or to complete the strongest qualifying image, with different numbers of storage attempts in the two cases. Its component for recognition odds survives if the resulting images are given.
@@ -207,47 +346,41 @@ The later variants each add a mechanism. REM.2 concatenates pairs and compares b
 ```qvr
 # REM.2 stores a studied pair as one image of both words. A single word is
 # compared with each half, and it may be either word of an s-pair.
-record Pair {first : D.List[String], second : D.List[String]}
+record Pair {first : Int[Fin 4], second : Int[Fin 4]}
 
-define pair_ratio(probe : D.List[String], pair : Pair) : Real !{} =
+define pair_ratio(probe : Int[Fin 4], pair : Pair) : Real !{} =
     let a <- likelihood(probe, pair.first)
     let b <- likelihood(probe, pair.second)
     return 0.5 * (a + b)
 
 module Pairs : A.TraceMemory
     export family Trace : Type = Pair
-    export family Cue : Type = D.List[String]
+    export family Cue : Type = Int[Fin 4]
     export family Content : Type = Real
     export define zero() : Real !{} =
         return 0.0
-    export define match(probe : D.List[String], pair : Pair) : Real !{} =
+    export define match(probe : Int[Fin 4], pair : Pair) : Real !{} =
         pair_ratio(probe, pair)
     export define accumulate(total : Real, ratio : Real, pair : Pair) : Real !{} =
         return total + ratio
 
 module PooledPairs = A.Pooled(Pairs)
 
-define pair_odds(probe : D.List[String], pairs : D.List[Pair]) : Real !{} =
+define pair_odds(probe : Int[Fin 4], pairs : D.List[Pair]) : Real !{} =
     let total <- PooledPairs.read(probe, pairs)
     let n <- D.length(pairs)
     return total / real(n)
 
 define pair_images() : D.List[Pair] !{} =
-    let a <- features([0, 1, 0, 3])
-    let b <- features([2, 2, 1, 0])
-    let c <- features([6, 0, 1, 0])
-    let d <- features([0, 3, 0, 4])
     let empty : D.List[Pair] = D.Nil
-    return D.Cons({first = a, second = b}, D.Cons({first = c, second = d}, empty))
+    return D.Cons({first = [0, 1, 0, 3], second = [2, 2, 1, 0]}, D.Cons({first = [6, 0, 1, 0], second = [0, 3, 0, 4]}, empty))
 
 define single_word_odds(target : Bool) : Real !{} =
     let pairs <- pair_images()
     if target then
-        let probe <- features([6, 1, 1, 3])
-        pair_odds(probe, pairs)
+        pair_odds([6, 1, 1, 3], pairs)
     else
-        let probe <- features([2, 3, 4, 3])
-        pair_odds(probe, pairs)
+        pair_odds([2, 3, 4, 3], pairs)
 
 test "single-word odds over two pair images against exact rationals" [numbers=float64] =
     expect single_word_odds(false) == 0.86904166666666671 within 1e-12

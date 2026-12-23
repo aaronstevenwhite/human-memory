@@ -3,21 +3,23 @@ title: "Rehearsal buffers"
 description: "A rehearsal buffer of fixed capacity as a signature of entry and displacement laws, with the uniform and rank-weighted displacement of Atkinson and Shiffrin (1968)."
 ---
 
-In the model of [Atkinson and Shiffrin (1968)](../memory_mechanisms.qvr.md#atkinson-and-shiffrin-1968), a rehearsal buffer holds at most $r$ items. An arriving item enters the buffer, and once the buffer is full, an item that enters displaces a resident. Models of the buffer differ in two laws: the probability that an arriving item enters, and which resident it displaces. This module states the buffer by these two laws, so that a model of an experiment can take them from one place whatever the items and the schedule.
+In the model of [Atkinson and Shiffrin (1968)](https://doi.org/10.1016/S0079-7421(08)60422-3), a rehearsal buffer holds at most $r$ items. An arriving item enters the buffer, and once the buffer is full, an item that enters displaces a resident. Models of the buffer differ in two laws: the probability that an arriving item enters, and which resident it displaces. This module states the buffer by these two laws, so that a model of an experiment can take them from one place whatever the items and the schedule.
 
 ## Entry and displacement
 
 `Buffer` is the signature of a buffer. Its family `Params` holds the parameters of a model, `capacity` gives $r$, `entry` gives the probability that an arriving item enters when a given number of places are occupied, and `displacement` gives, for an item that enters a full buffer, the law of the place it vacates. The places are counted from the oldest resident, and a law over $m$ places gives probability zero to the places at or past the occupancy.
 
-The module gives the two displacement rules of the chapter. Below capacity, every arriving item enters; at capacity, an item enters with probability $\alpha$, which is 1 when every item is admitted. `Uniform` displaces each of the $r$ residents with probability $1/r$. `Ranked` displaces the resident of rank $k$ from the oldest with probability
+The module gives the two displacement rules of Atkinson and Shiffrin's chapter. Below capacity, every arriving item enters, and at capacity an item enters with probability $\alpha$, which is 1 when every item is admitted. `Uniform` displaces each of the $r$ residents with probability $1/r$. `Ranked` displaces the resident of rank $k$ from the oldest with probability
 
 $$\frac{\delta (1 - \delta)^{k - 1}}{1 - (1 - \delta)^r},$$
 
-the rule of Experiment 4, and the chapter's covert regime takes its limit as $\delta \to 0$, which is the uniform rule; a property below checks that limit.
+the rule of Experiment 4. The chapter's covert regime takes the limit of this rule as $\delta \to 0$, which is the uniform rule, and a property below checks that the two rules agree to within $10^{-5}$ at a small $\delta$.
 
-`Residence(B)` gives what a resident's fate is on one arrival under a buffer `B`: `evicted` is the probability that the arrival displaces the resident at a given place, the entry probability times the displacement law at that place when the buffer is full and zero otherwise, and `survives` is its complement. In Experiment 2 an arrival enters a full buffer with probability $\alpha$ and displaces a given resident with probability $\alpha / r$, the quantity $h$ of the chapter's lag curve, which a test checks.
+`Residence(B)` gives the fate of a resident on one arrival under a buffer `B`. Its `evicted` is the probability that the arrival displaces the resident at a given place, which is the entry probability times the displacement law at that place when the buffer is full and zero otherwise, and `survives` is the complement of that probability. In Experiment 2 an arrival enters a full buffer with probability $\alpha$ and displaces a given resident with probability $\alpha / r$, which a test checks. This per-arrival eviction probability is called $h$ in the workspace's short-term example.
 
 The contents of the buffer evolve as a Markov chain over sets of items, one step per arrival. Which items a buffer can hold depends on the experiment's stimuli, so an experiment states that chain as a relation over its own alphabet of items and takes the weights of its arcs from `entry` and `displacement`. The module supplies the laws of one arrival, which do not depend on the items.
+
+The following block defines `Buffer`, `Uniform`, `Ranked`, and `Residence`.
 
 ```qvr
 #! A rehearsal buffer: its capacity, the law of entry and the law of displacement.
@@ -65,7 +67,7 @@ export module Residence(B : Buffer)
 
 ## Examples
 
-The first test checks the rank-weighted rule of Experiment 4 at $r = 3$ and $\delta = 0.38$ against the printed law, evaluated separately: the three ranks are displaced with probabilities $0.38/(1 - 0.62^3)$, $0.38 \cdot 0.62/(1 - 0.62^3)$ and $0.38 \cdot 0.62^2/(1 - 0.62^3)$. The second checks the quantity $h = \alpha/r$ of Experiment 2 at the published $\alpha = 0.39$ and $r = 2$, that a buffer below capacity displaces nobody, and that each rule admits every arrival below capacity and an arrival with probability $\alpha$ at capacity. The properties check that each displacement law sums to one over the occupied places, and that the rank-weighted rule approaches the uniform one as $\delta$ goes to zero.
+The first test checks the rank-weighted rule of Experiment 4 at $r = 3$ and $\delta = 0.38$ against the printed law, evaluated separately: the three ranks are displaced with probabilities $0.38/(1 - 0.62^3)$, $0.38 \cdot 0.62/(1 - 0.62^3)$ and $0.38 \cdot 0.62^2/(1 - 0.62^3)$. The second checks the quantity $h = \alpha/r$ of Experiment 2 at the published $\alpha = 0.39$ and $r = 2$, that a buffer below capacity displaces nobody, and that each rule admits every arrival below capacity and an arrival with probability $\alpha$ at capacity. The two properties check, at occupancies from 1 to 5, that each displacement law sums to one over the occupied places and that the rank-weighted rule approaches the uniform one as $\delta$ goes to zero.
 
 ```qvr
 module UniformResidence = Residence(Uniform)

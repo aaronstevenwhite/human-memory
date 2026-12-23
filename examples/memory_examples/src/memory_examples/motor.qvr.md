@@ -16,7 +16,6 @@ import std.weights as Weights
 import std.data as D
 import std.statespace as SS
 import memory_mechanisms.association as A
-import memory_mechanisms.chance as Ch
 
 object Trial : FinSet 1
 object History : FinSet 8
@@ -137,6 +136,45 @@ property "the declared feedback law is the varying-matrix likelihood of std.stat
 test "the filter over histories against Gaussian conditioning on each history" [numbers=float64] =
     expect evidence() == 1.0966734095205161343 within 1e-12
     expect command() == 0.16178979554960550840 within 1e-12
+
+# The model as a program over trials: the context of each trial is drawn
+# from the law of the first context or from the transition out of the last,
+# the cue of the trial is observed from its context, and the feedback of a
+# feedback trial is scored by the Kalman evidence of the active memory.
+object Context : FinSet 2
+
+program coin(first_cue : Int, second_cue : Int, third_cue : Int, fed : Real[Fin 2]) : Trial -> Trial
+    let pi = [[0.9, 0.1], [0.2, 0.8]]
+    let phi = [[0.8, 0.2], [0.3, 0.7]]
+    let initial = [0.6, 0.4]
+    let before <- start()
+    marginalize c1 : Context <- Categorical(probs=initial)
+        let shown1 = phi[c1]
+        observe first_cue <- Categorical(probs=shown1)
+        let after1 <- coin_step(real(c1), fed[0], 1.0, before)
+        score first_feedback = after1.evidence
+        let moved1 = pi[c1]
+        marginalize c2 : Context <- Categorical(probs=moved1)
+            let shown2 = phi[c2]
+            observe second_cue <- Categorical(probs=shown2)
+            let after2 <- coin_step(real(c2), fed[1], 1.0, after1)
+            score second_feedback = after2.evidence - after1.evidence
+            let moved2 = pi[c2]
+            marginalize c3 : Context <- Categorical(probs=moved2)
+                let shown3 = phi[c3]
+                observe third_cue <- Categorical(probs=shown3)
+    return third_cue
+
+define coin_weight() : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        coin(0, 0, 1, [0.25, 0.3])
+
+define coin_evidence() : Real !{} =
+    let run <- coin_weight()
+    return exp(weight_value(run[1]))
+
+test "the program over trials gives the evidence of the filter over histories" [numbers=float64] =
+    expect coin_evidence() == 1.0966734095205161343 within 1e-12
 ```
 
 Heald et al. also derive a more restricted solution for the channel phase, starting from the states and beliefs after the evoking trials. Hold $\Pi$, $a$, and $d$ fixed, omit informative cues and feedback, and start with state means $m_0$ that are independent of the initial context. A matrix read then applies $q_{n+1}=\Pi^\mathsf T q_n$, the motor update with unit input applies $m_{n+1}=a\odot m_n+d$, and a dot product gives the command $u_n=q_n\cdot m_n$. This reproduces SI Eqs. S53–S55.
@@ -251,65 +289,112 @@ test "single-trial learning against K e gamma . psi" [numbers=float64] =
 The sticky Chinese restaurant franchise for context transitions and the corresponding franchise for cues give finite categorical prior branches on a finite horizon. Keep the occupied tables, the identities that they serve, and separate counts of considered identities for the cases wherein stickiness overrides an assignment. Each new identity can be represented by the next unused label. This preserves the joint prior on partitions, by induction over table updates.
 
 ```qvr
-# The sticky franchise for context transitions over three trials, with
-# alpha = 1, kappa = 2 and gamma = .5. The state is one tensor, since a
-# resumption of the Chance effect cannot hold a record: row r, columns 0 to 2
-# hold the counts of restaurant r's tables; columns 3 to 5 the contexts that
-# those tables serve; column 6 the number of tables that considered context
-# r; and column 7 holds the next unused label (row 0), the current context
-# (row 1), and the sequence of contexts so far in base 4 (row 2). The context
-# before the first trial is 0, and no table is occupied.
-define franchise_start() : Real[Fin 4, Fin 8] !{} =
-    return for r : Fin 4, k : Fin 8. select(k == 7 && r == 0, 1.0, 0.0)
+object Table : FinSet 4
+object Menu : FinSet 5
+object Flag : FinSet 2
 
-# One customer, drawn in the Chance effect, whose handler resumes once per
-# outcome: the laws of the table, the considered context and the override
-# depend on the tables that earlier draws left.
-define seat(state : Real[Fin 4, Fin 8], t : Int) : Real[Fin 4, Fin 8] !{Ch.chance} =
-    let alpha = 1.0
-    let kappa = 2.0
-    let gamma = 0.5
-    let here = for r : Fin 4. select(real(r) == state[1, 7], 1.0, 0.0)
-    let counts = for s : Fin 3. sum over r : Fin 4. here[r] * state[r, s]
-    let dishes = for s : Fin 3. sum over r : Fin 4. here[r] * state[r, s + 3]
-    let total = sum(counts)
-    let tables = [counts[0], counts[1], counts[2], alpha + kappa] / (total + alpha + kappa)
-    let table <- Ch.choose[4](tables)
-    if table < 3 then
-        let served = dishes[min(table, 2)]
-        let seated = for r : Fin 4, k : Fin 8. state[r, k] + select(here[r] > 0.0 && k == table, 1.0, 0.0)
-        moved(seated, served)
-    else
-        let considered = for r : Fin 4. state[r, 6]
-        let menu = [considered[0], considered[1], considered[2], considered[3], gamma] / (sum(considered) + gamma)
-        let dish <- Ch.choose[5](menu)
-        let label = select(dish == 4, state[0, 7], real(min(dish, 3)))
-        let override <- perform Ch.chance.flip(kappa / (alpha + kappa))
-        let served = select(override, state[1, 7], label)
-        let slot = sum(select(counts > 0.0, 1.0, 0.0))
-        let opened = for r : Fin 4, k : Fin 8. select(here[r] > 0.0 && real(k) == slot, 1.0, select(here[r] > 0.0 && real(k) == slot + 3.0, served, state[r, k]))
-        let noted = for r : Fin 4, k : Fin 8. opened[r, k] + select(k == 6 && real(r) == label, 1.0, select(k == 7 && r == 0 && dish == 4, 1.0, 0.0))
-        moved(noted, served)
+# The state of the sticky franchise for context transitions: the counts of
+# the tables of each restaurant, the context that each table serves, the
+# number of tables that considered each context, the next unused label, the
+# current context, and the contexts so far as a number in base 4. With
+# three customers, a restaurant has at most three tables and four labels
+# suffice.
+record Franchise {counts : Real[Fin 4, Fin 3], dishes : Int[Fin 4, Fin 3], considered : Real[Fin 4], fresh : Int, current : Int, sequence : Int}
 
-define moved(state : Real[Fin 4, Fin 8], served : Real) : Real[Fin 4, Fin 8] !{} =
-    return for r : Fin 4, k : Fin 8. select(k == 7 && r == 1, served, select(k == 7 && r == 2, 4.0 * state[r, k] + served, state[r, k]))
+# The context before the first trial is 0, and no table is occupied.
+define franchise_start() : Franchise !{} =
+    return {counts = for r : Fin 4, s : Fin 3. 0.0, dishes = for r : Fin 4, s : Fin 3. 0, considered = [0.0, 0.0, 0.0, 0.0], fresh = 1, current = 0, sequence = 0}
 
-# The sequence of three contexts as one of 64 outcomes, indexed by
-# 16 a + 4 b + c.
-define contexts() : Real[Fin 64] !{Ch.chance} =
+# The laws of one customer's three choices, with alpha = 1, kappa = 2 and
+# gamma = .5: the table (3 for a new one), the considered context of a new
+# table (4 for a new label), and whether stickiness overrides it.
+define tables(state : Franchise) : Real[Fin 4] !{} =
+    let counts = state.counts[state.current]
+    return [counts[0], counts[1], counts[2], 3.0] / (sum(counts) + 3.0)
+
+define menu(state : Franchise) : Real[Fin 5] !{} =
+    let considered = state.considered
+    return [considered[0], considered[1], considered[2], considered[3], 0.5] / (sum(considered) + 0.5)
+
+# The state after a customer: the served context becomes current and is
+# appended to the sequence. A customer who joins a table ignores the
+# considered context and the override.
+define seated(state : Franchise, table : Int, dish : Int, override : Int) : Franchise !{} =
+    let here = state.current
+    let joins = table < 3
+    let label = select(dish == 4, state.fresh, min(dish, 3))
+    let served = select(joins, state.dishes[here, min(table, 2)], select(override == 1, here, label))
+    let slot = int(sum(for s : Fin 3. select(state.counts[here, s] > 0.0, 1.0, 0.0)))
+    let counts = for r : Fin 4, s : Fin 3. state.counts[r, s] + select(r == here && ((joins && s == table) || (not joins && s == slot)), 1.0, 0.0)
+    let dishes = for r : Fin 4, s : Fin 3. select(r == here && not joins && s == slot, served, state.dishes[r, s])
+    let considered = for r : Fin 4. state.considered[r] + select(not joins && r == label, 1.0, 0.0)
+    let fresh = state.fresh + select(not joins && dish == 4, 1, 0)
+    return {counts = counts, dishes = dishes, considered = considered, fresh = fresh, current = served, sequence = 4 * state.sequence + served}
+
+# Three customers, each choosing a table, a considered context and an
+# override from the laws that the earlier customers give, all summed out;
+# the sequence of three contexts, numbered 16 a + 4 b + c, is observed.
+program franchise(sequence : Int) : Trial -> Trial
+    let override = [1.0 / 3.0, 2.0 / 3.0]
     let start <- franchise_start()
-    let last <- fold(for t : Fin 3. t, start, state -> t -> seat(state, t))
-    return for s : Fin 64. select(real(s) == last[2, 7], 1.0, 0.0)
+    let t1 <- tables(start)
+    let m1 <- menu(start)
+    marginalize a : Table <- Categorical(probs=t1)
+        marginalize da : Menu <- Categorical(probs=m1)
+            marginalize oa : Flag <- Categorical(probs=override)
+                let one <- seated(start, a, da, oa)
+                let t2 <- tables(one)
+                let m2 <- menu(one)
+                marginalize b : Table <- Categorical(probs=t2)
+                    marginalize db : Menu <- Categorical(probs=m2)
+                        marginalize ob : Flag <- Categorical(probs=override)
+                            let two <- seated(one, b, db, ob)
+                            let t3 <- tables(two)
+                            let m3 <- menu(two)
+                            marginalize c : Table <- Categorical(probs=t3)
+                                marginalize dc : Menu <- Categorical(probs=m3)
+                                    marginalize oc : Flag <- Categorical(probs=override)
+                                        let three <- seated(two, c, dc, oc)
+                                        let outcome = for s : Fin 64. select(int(s) == three.sequence, 1.0, 0.0)
+                                        observe sequence <- Categorical(probs=outcome)
+    return sequence
 
-# One enumeration of every seating gives the whole prior law.
+define weigh_franchise(sequence : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        franchise(sequence)
+
 define prior() : Real[Fin 64] !{} =
-    handle Ch.chance with Ch.expectations[64] in
-        contexts()
+    traverse(for s : Fin 64. int(s), s -> at(s))
+where
+    define at(sequence : Int) : Real !{} =
+        let run <- weigh_franchise(sequence)
+        return exp(weight_value(run[1]))
 
-# The law that recursive enumeration in exact rationals gives in
-# human-memory-notes/derivations/franchise.py.
+# checks/test_franchise_reference.py derives this law by enumerating every
+# seating recursively in exact rational arithmetic.
 test "the franchise prior over all 64 sequences against recursive enumeration of every seating" [numbers=float64] =
     expect prior() == [0.4, 0.06666666666666667, 0.028888888888888888, 0.0044444444444444444, 0.0, 0.1037037037037037, 0.007407407407407408, 0.0, 0.0, 0.007407407407407408, 0.044444444444444446, 0.003703703703703704, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2740740740740741, 0.018518518518518517, 0.003703703703703704, 0.0, 0.0049382716049382715, 0.02962962962962963, 0.0024691358024691358, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] within 1e-12
+
+# Restaurant 0 with two tables, one customer each, serving contexts 0 and
+# 2; contexts 0 and 2 have each been considered once, and 3 is the next
+# unused label. The current context is 0.
+define two_tables() : Franchise !{} =
+    return {counts = for r : Fin 4, s : Fin 3. select(r == 0 && int(s) < 2, 1.0, 0.0), dishes = for r : Fin 4, s : Fin 3. select(r == 0 && int(s) == 1, 2, 0), considered = [1.0, 0.0, 1.0, 0.0], fresh = 3, current = 0, sequence = 2}
+
+# The counts and contexts of the three tables of restaurant 0, then the
+# served context, after one customer.
+define after_customer(table : Int, dish : Int, override : Int) : Real[Fin 7] !{} =
+    let start <- two_tables()
+    let next <- seated(start, table, dish, override)
+    let counts = next.counts[0]
+    let dishes = next.dishes[0]
+    return [counts[0], counts[1], counts[2], real(dishes[0]), real(dishes[1]), real(dishes[2]), real(next.current)]
+
+test "a new table takes the next slot of its restaurant and a joining customer adds to its table" =
+    expect after_customer(3, 4, 0) == [1.0, 1.0, 1.0, 0.0, 2.0, 3.0, 3.0] within 0
+    expect after_customer(3, 4, 1) == [1.0, 1.0, 1.0, 0.0, 2.0, 0.0, 0.0] within 0
+    expect after_customer(3, 2, 0) == [1.0, 1.0, 1.0, 0.0, 2.0, 2.0, 2.0] within 0
+    expect after_customer(1, 0, 0) == [1.0, 2.0, 0.0, 0.0, 2.0, 0.0, 2.0] within 0
 ```
 
 The full inference of Heald et al. also learns the continuous dynamics and the cue and transition probabilities, creates contexts in response to evidence, and uses nested sequential Monte Carlo to integrate over feedback that is unavailable to the experimenter. In particular, its motor expression averages weighted states within each particle before averaging over particles. Neither the filter with fixed parameters nor the franchise update thus recovers the fitted motor trajectories, the likelihood, or the latent contextual statistics of the full model ([Heald et al., 2021, SI Eqs. S5–S10 and S37, §§2.7–2.9](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#heald-et-al-2021)).
@@ -412,7 +497,9 @@ define joint(cue : Instance, winner : Int, bin : Int) : Real !{} =
     return exp(weight_value(run[1]))
 
 # The race itself: the winner's finishing density times the survival of
-# every other clock, integrated over the bin.
+# every other clock, integrated over the bin. It is integrated here by
+# quadrature, since a race of declared clocks belongs to the chronometry
+# package, which has no published version that a manifest can name.
 define survival(scale : Real, t : Real) : Real !{} =
     return exp(-(t / scale) * (t / scale))
 

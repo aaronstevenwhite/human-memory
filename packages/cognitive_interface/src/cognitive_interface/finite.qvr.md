@@ -7,7 +7,7 @@ In some tasks the next input depends on when the participant responded, as well 
 
 ## Models and tasks
 
-A timed model is a [model with continuous or timed states](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#models) in the sense of `interaction`: a program whose discrete responses are observed where a record gives them and marginalized where they are summed out, and whose state, including the time of the last input, is carried from one input to the next. Since the time of each input is given, the model can take into account how much time has passed. The probability of a record is the program's weight.
+A timed model is a [model with continuous or timed states](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md#models) in the sense of `interaction`: a program whose discrete responses are observed where a record gives them and marginalized where it does not, and whose state, including the time of the last input, is carried from one input to the next. Since the time of each input is given, the model can take into account how much time has passed. The probability of a record is the program's weight.
 
 `TimedModel` is the signature of such a model. It includes the [clock](../cognitive_interface.qvr.md#events-and-availability) of its times, its families are the inputs and the records, and its `probability` gives the probability of a record given the list of input events. A task whose next input depends on the responses is part of the model's program, which computes the time of the next input from the response that it observes or marginalizes.
 
@@ -15,7 +15,7 @@ A timed model is a [model with continuous or timed states](https://github.com/aa
 
 A run admits an input only if the clock places the time of the last input at or before the input's availability, and the input's occurrence at or before its availability. An input may thus not become available before the previous one or before it occurs. `Admitted(K)` checks a list of inputs against these two conditions under the clock `K`, comparing the first input with the `origin` that the caller passes, and reports a violation as `InvalidClock`. With a reflexive clock, inputs at the same time are admitted and are processed in the order given.
 
-`Timed(M)` gives the probability of a record of a timed model `M` once its inputs are admitted, and `InvalidClock` otherwise, so the model's program is never run on inputs that its clock rejects. The next block defines the problem, the check, the signature and the module.
+`Timed(M)` gives the probability of a record of a timed model `M` once its inputs are admitted, and `InvalidClock` otherwise, so the model's program is never run on inputs that its clock rejects. The next block defines the problem, the check, the signature, and the module.
 
 ```qvr
 import std.data as D
@@ -74,4 +74,4 @@ export module Timed(M : TimedModel)
                 return D.Ok(p)
 ```
 
-The module has no tests of its own. The [example of active perception](examples/active_perception.qvr.md) checks the viewer's records, the records that end before the second input, and each of the two clock conditions rejected separately.
+The module has no tests of its own. The [example of active perception](examples/active_perception.qvr.md) checks the viewer's records, the records that end before the second input, and an input rejected under each of the two clock conditions.

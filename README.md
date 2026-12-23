@@ -1,6 +1,6 @@
 # Human Memory
 
-Experiments on human memory ask people to learn something and later to recognize it, recall it or act on it. Theories of memory differ in what they say is stored and how it is retrieved, but an experiment observes only the responses, and two theories that store different things can predict the same ones. Comparing theories thus requires computing what each predicts for everything that an experiment records.
+Experiments on human memory ask people to learn something and later to recognize it, recall it, or act on it. Theories of memory differ in what they say is stored and how it is retrieved, but an experiment observes only the responses, and two theories that store different things can predict the same ones. Comparing theories thus requires computing what each predicts for everything that an experiment records.
 
 This workspace provides [QVR](https://quivers.dev/reference/qvr/) packages for doing so. One has operations from which models of memory are built, one runs a model through a task that responds to it, and one states when information becomes available, so that a model of memory can be connected to models of other cognitive systems, such as a parser. Each can be installed separately.
 
@@ -10,14 +10,14 @@ The packages are [literate programs](https://quivers.dev/reference/qvr/literate-
 
 ## Getting started
 
-Use Python 3.14 and Quivers 0.96.0 with its `layers` extra, which is the configuration that the workspace's checks run. To use one package in a project of your own, install Quivers and run `qvr add` with the package's name from the directory that contains your project's `qvr.toml`, as in the following commands.
+The packages require Quivers 0.95 or later with its `layers` extra, on Python 3.14 or later, and the workspace's checks run Quivers 0.95.0 on Python 3.14. The first command below installs Quivers. The second adds one package by its registry name from the directory that contains your project's `qvr.toml`, and it applies once the workspace has a published release. The workspace has no release, and so a package is used by path from a checkout.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.95'
 qvr add @aaronstevenwhite.io/memory_mechanisms
 ```
 
-In a checkout, `qvr ci layout` at the workspace root lists the members, and `qvr ci source --member memory_examples` builds the [first client](examples/memory_examples/src/memory_examples.qvr.md) against the packages in the checkout and runs its checks. The expected result is that every example passes. The client's first calculation, the probability of two "old" responses to one incompletely stored event, is $1/4$.
+In a checkout, `qvr ci layout` at the workspace root lists the members, and `qvr ci source --member memory_examples` builds the [`memory_examples` package](examples/memory_examples/src/memory_examples.qvr.md) against the packages in the checkout and runs its checks. The expected result is that every example passes. Its first calculation, the probability of two "old" responses to one incompletely stored event, is $1/4$.
 
 ## Packages
 
@@ -25,23 +25,23 @@ The following table lists the members in the order of the workspace manifest, wi
 
 | Member | Purpose | Direct siblings |
 | --- | --- | --- |
-| [`memory_mechanisms`](packages/memory_mechanisms/README.md) | Associations, traces, temporal context, interference, motor adaptation and response rules, as separate operations from which a model of memory is assembled. | None |
-| [`interaction`](packages/interaction/README.md) | The joint law of a model's next state and action as weighted branches, with normalization, sequential composition, interruption and the mass of a condition, and the probability of every record that a model can produce in a task, including a task that responds to the participant. | None |
-| [`cognitive_interface`](packages/cognitive_interface/README.md) | Events with occurrence and availability times, and processes that connect parsing, memory and vision models using only available information. | `interaction` |
+| [`memory_mechanisms`](packages/memory_mechanisms/README.md) | Associations, traces, temporal context, interference, motor adaptation, and response rules, as separate operations from which a model of memory is assembled. | None |
+| [`interaction`](packages/interaction/README.md) | The probability of every record that a model can produce in a task, including a task that responds to the participant. A finite model and task are stated as Markov relations whose join gives that probability, and a program gives it as its weight for continuous and timed models. | None |
+| [`cognitive_interface`](packages/cognitive_interface/README.md) | Events with occurrence and availability times, and timed models that connect models of parsing, memory and vision using only available information. | None |
 
-`memory_mechanisms` and `interaction` depend only on the standard library of Quivers. `interaction` is the common task machinery, so a client still writes the task and the memory model, and `cognitive_interface` is a bridge between models, each of which needs its own statement of what it covers.
+Each of the three packages depends only on the standard library of Quivers. `interaction` computes the probability of a record but supplies no task and no memory model, which a client writes. `cognitive_interface` fixes how times and availability are represented and makes no claim about what a linked model represents.
 
 ## Examples
 
-- [Memory examples](examples/memory_examples/src/memory_examples.qvr.md) places memory models in experimental tasks and computes the probability of every record, for recognition, recall, short-term and episodic memory, semantic search, forgetting, consolidation, motor adaptation, prospective memory and cued recall. It uses `memory_mechanisms` and `interaction`, and its source is `examples/memory_examples`. Run `qvr ci source --member memory_examples` at the workspace root to check it.
+- [Memory examples](examples/memory_examples/src/memory_examples.qvr.md) places memory models in experimental tasks and computes the probability of every record, for recognition, recall, short-term and episodic memory, semantic search, forgetting, consolidation, motor adaptation, prospective memory, and cued recall. It uses `memory_mechanisms` and `interaction`, and its source is `examples/memory_examples`. Run `qvr ci source --member memory_examples` at the workspace root to check it.
 
-The client combines more than one package of the workspace. Each package also includes examples that need only the package and its dependencies.
+The `memory_examples` package combines more than one package of the workspace. Each package also includes examples that need only the package and its dependencies.
 
 ## Development
 
-The workspace root holds `qvr-workspace.toml`, which lists the publishable members under `packages/`, and `.github/qvr-ci.toml`, which registers the client under `examples/` for the source check. Each member has its own `qvr.toml`, README, changelog and license.
+The workspace root holds `qvr-workspace.toml`, which lists the publishable members under `packages/`, and `.github/qvr-ci.toml`, which registers the `memory_examples` package under `examples/` for the source check. Each member has its own `qvr.toml`, README, changelog, and license.
 
-Run `qvr ci layout` at the workspace root to check the member manifests, and `qvr ci source --member MEMBER` for each member and for the registered client. The source check stages sibling dependencies by path and runs the literate examples. Reusable libraries carry no lockfile and resolve their dependencies afresh. The checks need no data and run on Linux and macOS.
+Run `qvr ci layout` at the workspace root to check the member manifests, and `qvr ci source --member MEMBER` for each member and for the `memory_examples` package. The source check stages sibling dependencies by path and runs the literate examples. Reusable libraries have no lockfile and resolve their dependencies afresh. The checks need no data and run on Linux and macOS.
 
 ## Releases
 
@@ -51,11 +51,11 @@ A workspace release records its Git commit and the selected version of each memb
 
 ### Prerequisites
 
-The workspace must be in the public `aaronstevenwhite/human-memory` repository that `.github/qvr-ci.toml` names, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.
+The workspace must be in the public `aaronstevenwhite/human-memory` repository that `.github/qvr-ci.toml` specifies, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.
 
 ### Checks before a release
 
-On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member, and the example package `examples/memory_examples` that `[source]` in `.github/qvr-ci.toml` lists, against its path-linked siblings and runs its literate checks on Linux and macOS. The setup action names the released Quivers version.
+On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member, and the `memory_examples` package that `[source]` in `.github/qvr-ci.toml` lists, against its path-linked siblings and runs its literate checks on Linux and macOS. The setup action pins the released Quivers version.
 
 ### Publishing a release
 

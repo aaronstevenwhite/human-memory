@@ -11,7 +11,7 @@ display_name = "Human Memory"
 description = "QVR packages for models of human memory, and for running them in experimental tasks."
 
 [source]
-packages = ["examples/memory_examples"]
+packages = ["examples/memory_examples", "packages/interaction/checks/fixtures"]
 
 [checks]
 workflow = "check.yml"

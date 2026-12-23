@@ -33,6 +33,8 @@ import memory_mechanisms.rehearsal as B
 object Trial : FinSet 1
 object Component : FinSet 2
 object Cell : FinSet 10
+object Kind : FinSet 10
+object Outcome : FinSet 2
 
 object Cue : {T, a, b, c, d, e}
 object Event : {study, trial, T, a, b, c, d, e}
@@ -223,18 +225,38 @@ define guess() : Real !{} =
 signature LagCurve
     define accuracy(e : Uniform, lag : Int) : Real !{}
 
-# The mixture over residence times: absent with 1 - eta, evicted on trial j
-# with eta (1 - h)^(j - 1) h, resident at test with eta (1 - h)^i.
+# The fate of the target is drawn from its law, indexed as `fate` reads it
+# (0 absent, j in 1..lag evicted on trial j, lag + 1 resident), and summed
+# out; the correctness of the test is observed. A latent ranges over a
+# declared finite set or a static extent of integers, not over a variant
+# type such as the fates, so the fate is drawn as its index and decoded.
+program tested(p : Design, fates : Real[Fin 10], lag : Int, answer : Int) : Trial -> Trial
+    marginalize kind : Kind <- Categorical(probs=fates)
+        let target <- fate(kind, lag)
+        let c <- correct(p, target, lag)
+        let outcome = [1.0 - c, c]
+        observe answer <- Categorical(probs=outcome)
+    return answer
+
+define weigh_tested(p : Design, fates : Real[Fin 10], lag : Int) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        tested(p, fates, lag, 1)
+
+define accuracy_under(p : Design, fates : Real[Fin 10], lag : Int) : Real !{} =
+    let run <- weigh_tested(p, fates, lag)
+    return exp(weight_value(run[1]))
+
+# The published mixture over residence times: absent with 1 - eta, evicted
+# on trial j with eta (1 - h)^(j - 1) h, resident at test with
+# eta (1 - h)^lag.
 module Mixture : LagCurve
     export define accuracy(e : Uniform, lag : Int) : Real !{} =
         let p <- design(e)
-        let g <- guess()
         let rates <- residence(e)
         let eta = rates[0]
         let h = rates[1]
-        let trials = for j : Fin 8. j + 1
-        let terms = map(trials, j -> select(j <= lag, eta * exp(real(j - 1) * log(1.0 - h)) * h * (1.0 - (1.0 - g) * exp(-real(j) * p.theta * exp(real(lag - j) * log(p.tau)))), 0.0))
-        return (1.0 - eta) * g + sum(terms) + eta * exp(real(lag) * log(1.0 - h))
+        let fates = for k : Fin 10. select(k == 0, 1.0 - eta, select(k <= lag, eta * exp(real(k - 1) * log(1.0 - h)) * h, select(k == lag + 1, eta * exp(real(lag) * log(1.0 - h)), 0.0)))
+        accuracy_under(p, fates, lag)
     define residence(e : Uniform) : Real[Fin 2] !{} =
         let p <- design(e)
         case e
@@ -400,71 +422,91 @@ define history(e : Uniform, target : Fate, lag : Int) : Real !{} =
             let o <- SixPlaces.buffer.tape1_symbols(heard)
             SixPlaces.buffer.weight(i, o, w, lim)
 
-module Buffer : LagCurve
-    export define accuracy(e : Uniform, lag : Int) : Real !{} =
-        let p <- design(e)
-        let kinds = for k : Fin 10. k
-        let terms <- traverse(kinds, k -> term(e, p, k, lag))
-        return sum(terms)
-    define term(e : Uniform, p : Design, kind : Int, lag : Int) : Real !{} =
+# The law of the fate that the explicit buffer gives: the weight of the
+# marks that each fate leaves on the output tape.
+define buffer_fates(e : Uniform, lag : Int) : Real[Fin 10] !{} =
+    traverse(for k : Fin 10. int(k), k -> weight(k))
+where
+    define weight(kind : Int) : Real !{} =
         if kind > lag + 1 then
             return 0.0
         else
             let target <- fate(kind, lag)
-            let weight <- history(e, target, lag)
-            let c <- correct(p, target, lag)
-            return weight * c
+            history(e, target, lag)
 
-define overt_accuracy(lag : Int) : Real !{} =
+module Buffer : LagCurve
+    export define accuracy(e : Uniform, lag : Int) : Real !{} =
+        let p <- design(e)
+        let fates <- buffer_fates(e, lag)
+        accuracy_under(p, fates, lag)
+
+define buffer_total(e : Uniform, lag : Int) : Real !{} =
+    let fates <- buffer_fates(e, lag)
+    return sum(fates)
+
+define overt_fates(lag : Int) : Real[Fin 10] !{} =
     let p <- overt()
     let lim <- S.limits()
     let w <- triples_weights(p)
     let said <- events(lag)
     let i <- SixPlaces.buffer.tape0_symbols(said)
-    let kinds = for k : Fin 10. k
-    let terms <- traverse(kinds, k -> overt_term(p, i, w, lim, k, lag))
-    return sum(terms)
+    traverse(for k : Fin 10. int(k), k -> weight(i, w, lim, k))
+where
+    define weight(i : SixPlaces.buffer.Tape0, w : SixPlaces.buffer.Weights, lim : S.Limits, kind : Int) : Real !{} =
+        if kind > lag + 1 then
+            return 0.0
+        else
+            let target <- fate(kind, lag)
+            let heard <- marks(target, lag)
+            let o <- SixPlaces.buffer.tape1_symbols(heard)
+            SixPlaces.buffer.weight(i, o, w, lim)
 
-define overt_term(p : Design, i : SixPlaces.buffer.Tape0, w : SixPlaces.buffer.Weights, lim : S.Limits, kind : Int, lag : Int) : Real !{} =
-    if kind > lag + 1 then
-        return 0.0
-    else
-        let target <- fate(kind, lag)
-        let heard <- marks(target, lag)
-        let o <- SixPlaces.buffer.tape1_symbols(heard)
-        let weight <- SixPlaces.buffer.weight(i, o, w, lim)
-        let c <- correct(p, target, lag)
-        return weight * c
+define overt_accuracy(lag : Int) : Real !{} =
+    let p <- overt()
+    let fates <- overt_fates(lag)
+    accuracy_under(p, fates, lag)
 
-define all_same(lag : Int) : Real !{} =
-    let e = Repaired
-    let p <- design(e)
+define same_fates(lag : Int) : Real[Fin 10] !{} =
+    let p <- design(Repaired)
     let lim <- S.limits()
     let w <- pairs_weights(p)
     let said <- schedule("a", lag)
     let i <- pairs.tape0_symbols(said)
-    let kinds = for k : Fin 10. k
-    let terms <- traverse(kinds, k -> same_term(p, i, w, lim, k, lag))
-    return sum(terms)
+    traverse(for k : Fin 10. int(k), k -> weight(i, w, lim, k))
+where
+    define weight(i : pairs.Tape0, w : pairs.Weights, lim : S.Limits, kind : Int) : Real !{} =
+        if kind > lag + 1 then
+            return 0.0
+        else
+            let target <- fate(kind, lag)
+            let heard <- marks(target, lag)
+            let o <- pairs.tape1_symbols(heard)
+            pairs.weight(i, o, w, lim)
 
-define same_term(p : Design, i : pairs.Tape0, w : pairs.Weights, lim : S.Limits, kind : Int, lag : Int) : Real !{} =
-    if kind > lag + 1 then
-        return 0.0
-    else
-        let target <- fate(kind, lag)
-        let heard <- marks(target, lag)
-        let o <- pairs.tape1_symbols(heard)
-        let weight <- pairs.weight(i, o, w, lim)
-        let c <- correct(p, target, lag)
-        return weight * c
+define all_same(lag : Int) : Real !{} =
+    let p <- design(Repaired)
+    let fates <- same_fates(lag)
+    accuracy_under(p, fates, lag)
+
+# The total weight of the fates of each buffer.
+define fate_totals(lag : Int) : Real[Fin 3] !{} =
+    let overt_law <- overt_fates(lag)
+    let same_law <- same_fates(lag)
+    let covert <- buffer_total(Covert, lag)
+    return [sum(overt_law), sum(same_law), covert]
 
 property "the explicit buffer gives the published mixture over residence times" [numbers=float64] forall (e : Uniform, lag : Int in [1, 2, 3, 4, 5, 6, 7, 8]) =
     expect Buffer.accuracy(e, lag) == Mixture.accuracy(e, lag) within 1e-12
 
-# The values of these tests are our own: atkinson_shiffrin.py in
-# human-memory-notes/derivations enumerates every buffer explicitly in
-# 40-digit arithmetic. The chapter draws its predicted lag curves without
-# printing them.
+# The program normalizes the law of the fate it draws, so the fates of each
+# buffer must have total weight one for the accuracy to be the buffer's.
+property "the fates of each explicit buffer have total weight one" [numbers=float64] forall (e : Uniform, lag : Int in [1, 2, 4, 8]) =
+    expect buffer_total(e, lag) == 1.0 within 1e-12
+    expect fate_totals(lag) == [1.0, 1.0, 1.0] within 1e-12
+
+# The values of these tests come from checks/test_short_term_references.py,
+# which enumerates every buffer explicitly and checks them here. The
+# chapter draws its predicted lag curves without printing them.
 test "the lag curves of Experiments 1, 2 and 4 against an independent enumeration" [numbers=float64] =
     expect Mixture.accuracy(Repaired, 1) == 0.54931587487718708 within 1e-12
     expect Mixture.accuracy(Repaired, 2) == 0.51387003692107396 within 1e-12
@@ -496,36 +538,48 @@ define repeats_weights(p : Design) : EightPlaces.buffer.Weights !{} =
     return {start = 1.0 / 336.0, skip = 1.0 - p.alpha, enter0 = p.alpha / 3.0, enter1 = p.alpha / 3.0, enter2 = p.alpha / 3.0, hit = draw, miss = draw * (1.0 - p.alpha), miss0 = draw * p.alpha / 3.0, miss1 = draw * p.alpha / 3.0, miss2 = draw * p.alpha / 3.0}
 
 # The two tests of one pairing studied, tested after `first` trials,
-# restudied, and tested after `second` more. With `joint`, the first test
-# must also be correct.
-define second_test(first : Int, second : Int, joint : Bool) : Real !{} =
-    let kinds = for k : Fin 10. k
-    let rows <- traverse(kinds, k -> split_on_first(k, first, second, joint))
-    return sum(rows)
+# restudied, and tested after `second` more. The fate before the first test
+# is drawn, then whether the pairing is retrieved from LTS at that test,
+# which decides whether the restudy finds it known, and then the fate after
+# the restudy, from the weight of the whole tape given the first fate. With
+# `joint`, the first test must also be correct; otherwise its outcome is not
+# observed, which is a law of probability one.
+program two_tests(firsts : Real[Fin 10], retrieval : Real[Fin 10], guessing : Real[Fin 10], paths : Real[Fin 2, Fin 10, Fin 10], seconds : Real[Fin 10, Fin 10], joint : Bool, first_answer : Int, second_answer : Int) : Trial -> Trial
+    marginalize k1 : Kind <- Categorical(probs=firsts)
+        let recall = [1.0 - retrieval[k1], retrieval[k1]]
+        marginalize known : Outcome <- Categorical(probs=recall)
+            let right = select(known == 1 || not joint, 1.0, guessing[k1])
+            let first = [1.0 - right, right]
+            observe first_answer <- Categorical(probs=first)
+            let row = paths[known, k1]
+            marginalize k2 : Kind <- Categorical(probs=row)
+                let c = seconds[k1, k2]
+                let second = [1.0 - c, c]
+                observe second_answer <- Categorical(probs=second)
+    return second_answer
 
-define split_on_first(k1 : Int, first : Int, second : Int, joint : Bool) : Real !{} =
-    if k1 > first + 1 then
-        return 0.0
+define weigh_two(firsts : Real[Fin 10], retrieval : Real[Fin 10], guessing : Real[Fin 10], paths : Real[Fin 2, Fin 10, Fin 10], seconds : Real[Fin 10, Fin 10], joint : Bool) : Int * LogWeight !{} =
+    handle score with Weights.weigh[Int] in
+        two_tests(firsts, retrieval, guessing, paths, seconds, joint, 1, 1)
+
+# The strength after the first segment of each first fate.
+define first_strength(p : Design, first : Int, k1 : Int) : Real !{} =
+    let earlier <- fate(k1, first)
+    let start <- admitted(p, earlier)
+    strength(p, start, earlier, first)
+
+# The input symbol of the restudy: `known` for a pairing just retrieved
+# from LTS, which is not entered, and `restudy` otherwise.
+define restudy_symbol(mode : Int) : String !{} =
+    if mode == 1 then
+        return "known"
     else
-        let p <- repeated()
-        let g <- guess()
-        let earlier <- fate(k1, first)
-        let start <- admitted(p, earlier)
-        let u <- strength(p, start, earlier, first)
-        let held <- stays(earlier)
-        let retrieved = select(held, 0.0, 1.0 - exp(-u))
-        let guessed = select(joint, g, 1.0)
-        let known <- after_restudy(k1, first, second, "known", u)
-        let studied <- after_restudy(k1, first, second, "restudy", u)
-        return retrieved * known + (1.0 - retrieved) * select(held, 1.0, guessed) * studied
+        return "restudy"
 
-define after_restudy(k1 : Int, first : Int, second : Int, mode : String, u : Real) : Real !{} =
-    let kinds = for k : Fin 10. k
-    let rows <- traverse(kinds, k2 -> path(k1, k2, first, second, mode, u))
-    return sum(rows)
-
-define path(k1 : Int, k2 : Int, first : Int, second : Int, mode : String, u : Real) : Real !{} =
-    if k2 > second + 1 then
+# The weight of the whole tape for a pair of fates, with the restudy found
+# known (mode 1) or not (mode 0).
+define path(k1 : Int, k2 : Int, first : Int, second : Int, mode : Int) : Real !{} =
+    if k1 > first + 1 || k2 > second + 1 then
         return 0.0
     else
         let p <- repeated()
@@ -533,7 +587,8 @@ define path(k1 : Int, k2 : Int, first : Int, second : Int, mode : String, u : Re
         let w <- repeats_weights(p)
         let before <- schedule("trial", first)
         let after <- D.replicate(second, "trial")
-        let said <- D.append(before, D.Cons(mode, after))
+        let restudy <- restudy_symbol(mode)
+        let said <- D.append(before, D.Cons(restudy, after))
         let earlier <- fate(k1, first)
         let later <- fate(k2, second)
         let early <- marks(earlier, first)
@@ -541,13 +596,49 @@ define path(k1 : Int, k2 : Int, first : Int, second : Int, mode : String, u : Re
         let heard <- D.append(early, late)
         let i <- EightPlaces.buffer.tape0_symbols(said)
         let o <- EightPlaces.buffer.tape1_symbols(heard)
-        let weight <- EightPlaces.buffer.weight(i, o, w, lim)
-        let missed <- never_admitted(later)
-        let restudied = select(missed, p.tau * u, u + p.theta)
-        let v <- strength(p, restudied, later, second)
+        EightPlaces.buffer.weight(i, o, w, lim)
+
+# The probability that the second test is correct for a pair of fates. It
+# does not depend on whether the restudy found the pairing known: that
+# changes only the weight of the tape, which `path` gives.
+define second_correct(k1 : Int, k2 : Int, first : Int, second : Int) : Real !{} =
+    let p <- repeated()
+    let u <- first_strength(p, first, k1)
+    let later <- fate(k2, second)
+    let missed <- never_admitted(later)
+    let restudied = select(missed, p.tau * u, u + p.theta)
+    let v <- strength(p, restudied, later, second)
+    let g <- guess()
+    let held <- stays(later)
+    return select(held, 1.0, 1.0 - (1.0 - g) * exp(-v))
+
+define second_test(first : Int, second : Int, joint : Bool) : Real !{} =
+    let p <- repeated()
+    let g <- guess()
+    let paths <- traverse(for m : Fin 2. int(m), m -> tape(m))
+    let seconds <- outcomes()
+    let firsts = for k1 : Fin 10. sum(paths[0, k1])
+    let retrieval <- traverse(for k1 : Fin 10. int(k1), k1 -> retrieved(k1))
+    let guessing <- traverse(for k1 : Fin 10. int(k1), k1 -> guessed(k1))
+    let run <- weigh_two(firsts, retrieval, guessing, paths, seconds, joint)
+    return exp(weight_value(run[1]))
+where
+    define tape(mode : Int) : Real[Fin 10, Fin 10] !{} =
+        traverse(for k1 : Fin 10. int(k1), k1 -> traverse(for k2 : Fin 10. int(k2), k2 -> path(k1, k2, first, second, mode)))
+    define outcomes() : Real[Fin 10, Fin 10] !{} =
+        traverse(for k1 : Fin 10. int(k1), k1 -> traverse(for k2 : Fin 10. int(k2), k2 -> second_correct(k1, k2, first, second)))
+    define retrieved(k1 : Int) : Real !{} =
+        let p <- repeated()
+        let u <- first_strength(p, first, k1)
+        let earlier <- fate(k1, first)
+        let held <- stays(earlier)
+        return select(held, 0.0, 1.0 - exp(-u))
+    define guessed(k1 : Int) : Real !{} =
+        let p <- repeated()
+        let earlier <- fate(k1, first)
+        let held <- stays(earlier)
         let g <- guess()
-        let held <- stays(later)
-        return weight * select(held, 1.0, 1.0 - (1.0 - g) * exp(-v))
+        return select(held, 1.0, g)
 
 test "two tests of a repeated pairing in Experiment 3 against an independent enumeration" [numbers=float64] =
     expect second_test(1, 1, false) == 0.87659107274221474 within 1e-12
@@ -628,65 +719,100 @@ define uniform() : Real[Fin 8] !{} =
 
 # The law of the report bin of a probed item in a display of a given size.
 signature ReportLaw
-    define mass(items : Int, bin : Int) : Real !{}
+    family Params : Type
+    define mass(p : Params, items : Int, bin : Int) : Real !{}
 
-# Zhang and Luck (2008): the probed item is in memory with probability .7
-# and then reported with von Mises error of concentration 8; otherwise the
-# report is uniform.
+# The probability that the probed item is in memory and the concentration
+# of the von Mises error of its report.
+record Slots {stored : Real, concentration : Real}
+
+# Zhang and Luck (2008): the probed item is in memory with a fixed
+# probability and then reported with von Mises error; otherwise the report
+# is uniform.
 module SlotsOnly : ReportLaw
-    export define mass(items : Int, bin : Int) : Real !{} =
-        let stored <- traverse(for b : Fin 8. b, b -> von_mises_mass(8.0, b))
+    export family Params : Type = Slots
+    export define mass(p : Slots, items : Int, bin : Int) : Real !{} =
+        let stored <- traverse(for b : Fin 8. b, b -> von_mises_mass(p.concentration, b))
         let guess <- uniform()
-        component_mass(0.7, stored, guess, bin)
+        component_mass(p.stored, stored, guess, bin)
+
+define zhang_luck() : Slots !{} =
+    return {stored = 0.7, concentration = 8.0}
+
+define slots_only(items : Int, bin : Int) : Real !{} =
+    let p <- zhang_luck()
+    SlotsOnly.mass(p, items, bin)
 
 test "bin masses of the mixture against independent quadrature" [numbers=float64] =
-    expect SlotsOnly.mass(3, 0) == 0.037500199545553420747 within 1e-12
-    expect SlotsOnly.mass(3, 3) == 0.37576172218804972714 within 1e-12
-    expect SlotsOnly.mass(3, 2) == 0.049205091732945117127 within 1e-12
+    expect slots_only(3, 0) == 0.037500199545553420747 within 1e-12
+    expect slots_only(3, 3) == 0.37576172218804972714 within 1e-12
+    expect slots_only(3, 2) == 0.049205091732945117127 within 1e-12
 
-# van den Berg et al. (2012), slots plus averaging with K = 3, J1 = 4 and
-# motor concentration 20. S chunks give precision S J1 (SI Eq. S7). With
-# more items than slots, the probed item holds one chunk with probability
-# K / N and is otherwise guessed; with fewer, it holds floor(K / N) + 1
-# chunks with probability (K mod N) / N and floor(K / N) otherwise.
-define capacity() : Int !{} =
-    return 3
+define slots_at(stored : Real, concentration : Real, items : Int, bin : Int) : Real !{} =
+    SlotsOnly.mass({stored = stored, concentration = concentration}, items, bin)
 
-define unit() : Real !{} =
-    return 4.0
+# A probed item in memory with probability 0.4, reported with von Mises
+# error of concentration 3.
+test "bin masses of the mixture away from the published values" [numbers=float64] =
+    expect slots_at(0.4, 3.0, 3, 0) == 0.07571336119729966851 within 1e-12
+    expect slots_at(0.4, 3.0, 3, 2) == 0.11257602805774931236 within 1e-12
+    expect slots_at(0.4, 3.0, 3, 4) == 0.23266845631588490452 within 1e-12
 
-define motor() : Real !{} =
-    return 20.0
+# Slots plus averaging (van den Berg et al., 2012): K slots, the precision
+# J1 of one chunk, and the concentration of the motor noise. S chunks give
+# precision S J1 (SI Eq. S7). With more items than slots, the probed item
+# holds one chunk with probability K / N and is otherwise guessed; with
+# fewer, it holds floor(K / N) + 1 chunks with probability (K mod N) / N
+# and floor(K / N) otherwise.
+record Chunks {capacity : Int, unit : Real, motor : Real}
 
-define chunk_law(chunks : Real) : Real[Fin 8] !{} =
-    let j <- unit()
-    let m <- motor()
-    let k <- concentration(chunks * j)
-    traverse(for b : Fin 8. b, b -> noisy_mass(k, m, b))
+define chunk_law(p : Chunks, chunks : Real) : Real[Fin 8] !{} =
+    let k <- concentration(chunks * p.unit)
+    traverse(for b : Fin 8. b, b -> noisy_mass(k, p.motor, b))
 
 module SlotsAveraging : ReportLaw
-    export define mass(items : Int, bin : Int) : Real !{} =
-        let slots <- capacity()
+    export family Params : Type = Chunks
+    export define mass(p : Chunks, items : Int, bin : Int) : Real !{} =
+        let slots = p.capacity
         let low = floor(real(slots) / real(items))
-        let one <- chunk_law(1.0)
-        let more <- chunk_law(low + 1.0)
-        let fewer <- chunk_law(max(low, 1.0))
+        let one <- chunk_law(p, 1.0)
+        let more <- chunk_law(p, low + 1.0)
+        let fewer <- chunk_law(p, max(low, 1.0))
         let guess <- uniform()
         let crowded = items > slots
         let q = select(crowded, real(slots) / real(items), real(slots % items) / real(items))
         component_mass(q, select(crowded, one, more), select(crowded, guess, fewer), bin)
+
+# The published values K = 3, J1 = 4 and motor concentration 20.
+define van_den_berg() : Chunks !{} =
+    return {capacity = 3, unit = 4.0, motor = 20.0}
+
+define slots_averaging(items : Int, bin : Int) : Real !{} =
+    let p <- van_den_berg()
+    SlotsAveraging.mass(p, items, bin)
 
 test "Phi inverts the Fisher information of a von Mises measurement" [numbers=float64] =
     expect concentration(4.0) == 4.5380364195550622755 within 1e-12
     expect concentration(8.0) == 8.5168330529283640433 within 1e-12
 
 test "slots plus averaging over bins against a numerical convolution" [numbers=float64] =
-    expect SlotsAveraging.mass(2, 0) == 0.000082580671190159776066 within 1e-12
-    expect SlotsAveraging.mass(2, 4) == 0.44680024214911145946 within 1e-12
-    expect SlotsAveraging.mass(6, 0) == 0.062582417622795114583 within 1e-12
-    expect SlotsAveraging.mass(6, 4) == 0.27480966208397895309 within 1e-12
-    expect SlotsAveraging.mass(4, 0) == 0.031373626434192671874 within 1e-12
-    expect SlotsAveraging.mass(4, 3) == 0.34971449312596842963 within 1e-12
+    expect slots_averaging(2, 0) == 0.000082580671190159776066 within 1e-12
+    expect slots_averaging(2, 4) == 0.44680024214911145946 within 1e-12
+    expect slots_averaging(6, 0) == 0.062582417622795114583 within 1e-12
+    expect slots_averaging(6, 4) == 0.27480966208397895309 within 1e-12
+    expect slots_averaging(4, 0) == 0.031373626434192671874 within 1e-12
+    expect slots_averaging(4, 3) == 0.34971449312596842963 within 1e-12
+
+define chunks_at(capacity : Int, precision : Real, motor : Real, items : Int, bin : Int) : Real !{} =
+    SlotsAveraging.mass({capacity = capacity, unit = precision, motor = motor}, items, bin)
+
+# Two slots, a chunk of precision 3 and motor concentration 10: crowded
+# displays of three and four items, and one item holding both chunks.
+test "slots plus averaging away from the published values" [numbers=float64] =
+    expect chunks_at(2, 3.0, 10.0, 3, 0) == 0.042346796959507624915 within 1e-12
+    expect chunks_at(2, 3.0, 10.0, 3, 4) == 0.29786066549149681488 within 1e-12
+    expect chunks_at(2, 3.0, 10.0, 1, 4) == 0.43411085392426241218 within 1e-12
+    expect chunks_at(2, 3.0, 10.0, 4, 3) == 0.25464549911862261116 within 1e-12
 
 # Variable precision (SI Eqs. S8 and S15): the precision of the probed item
 # is drawn from a gamma law with mean 4 and scale 1, and the report adds
@@ -698,8 +824,8 @@ define precision_density(j : Real) : Real !{} =
 
 define precise_mass(j : Real, bin : Int) : Real !{} =
     let k <- concentration(j)
-    let m <- motor()
-    noisy_mass(k, m, bin)
+    let p <- van_den_berg()
+    noisy_mass(k, p.motor, bin)
 
 define panel(bin : Int, low : Real, high : Real) : Real !{} =
     let rule = gauss_legendre(size=32)
@@ -786,7 +912,7 @@ define localization(location : Int) : Real !{} =
     let first = [0.3, -1.1, 2.0]
     let second = [0.9, -1.0, 2.2]
     let ratio = for l : Fin 3. i0e(kappa[l]) * i0e(kappa[l]) * exp(2.0 * kappa[l] - kappa[l] * sqrt(2.0 + 2.0 * cos(first[l] - second[l]))) / i0e(kappa[l] * sqrt(2.0 + 2.0 * cos(first[l] - second[l])))
-    let posterior <- C.Ratio.probabilities[3](ratio, 1.0)
+    let posterior <- C.Ratio.probabilities[3](unit, ratio)
     return posterior[location]
 
 test "the posterior over the changed location against a numerical integral" [numbers=float64] =

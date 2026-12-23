@@ -3,7 +3,7 @@ title: "Temporal context"
 description: "Drift of a unit-length context vector, as in the temporal context model, each time an item is studied or recalled."
 ---
 
-Recalling one item from a list favors the items that were studied near it. In the temporal context model ([Howard & Kahana, 2002](https://doi.org/10.1006/jmps.2001.1388)), items are associated with a context that changes gradually as the list is studied, and recalling an item retrieves the context in which it occurred. This module computes the change in context. It does not compute the retrieval competition among items that the model adds to it.
+Recalling one item from a list favors the items that were studied near it. In the temporal context model ([Howard & Kahana, 2002](https://doi.org/10.1006/jmps.2001.1388)), items are associated with a context that changes gradually as the list is studied, and recalling an item retrieves the context in which it occurred. This module computes the change in context, and it leaves to a client the retrieval competition among items that the model adds to it.
 
 ## The drift of context
 
@@ -14,13 +14,13 @@ $$c' = \rho\, c + \beta\, u, \qquad
 
 where $0 \leq \beta \leq 1$ sets how fast the context changes and $\rho$ is the value for which $c'$ again has length one.
 
-`ContextUpdate` is the signature of a rule that moves a context toward an input at a rate, and `Tcm` is its instance for this equation: `Tcm.drift` computes $c'$ from the context, the input and $\beta$. The identity $\lVert c' \rVert = 1$ holds when $c$ and $u$ both have length one. `Tcm.drift` does not check either length or the range of $\beta$, and it replaces a negative argument of the square root by zero, a case that cannot arise for unit vectors and $\beta$ in range except through rounding.
+`ContextUpdate` is the signature of a rule that moves a context toward an input at a rate, and `Tcm` is its instance for this equation: `Tcm.drift` computes $c'$ from the context, the input, and $\beta$. The identity $\lVert c' \rVert = 1$ holds when $c$ and $u$ both have length one. `Tcm.drift` does not check either length or the range of $\beta$, and it replaces a negative argument of the square root by zero, a case that cannot arise for unit vectors and $\beta$ in range except through rounding.
 
-A second instance, `Convex`, moves the context by the convex step $c' = (1 - \beta)\, c + \beta\, u$, which keeps the sum of the entries of nonnegative vectors whose entries sum to one rather than their length.
+A second instance, `Convex`, moves the context by the convex step $c' = (1 - \beta)\, c + \beta\, u$. For nonnegative vectors whose entries sum to one, this step keeps the sum of the entries at one, where `Tcm.drift` keeps the length.
 
-`Trajectory(U)` applies the rule `U` to the rows of a matrix of inputs in order: its `contexts` is a scan from an initial context, and returns the context after each input. The state is a real vector, so a scan states the recurrence; no finite alphabet enumerates it. `unit` divides a vector by its Euclidean length. The associations between contexts and items can be stored with [`memory_mechanisms.association`](association.qvr.md).
+`Trajectory(U)` applies the rule `U` to the rows of a matrix of inputs in order: its `contexts` is a scan from an initial context, and returns the context after each input. Since the state is a real vector, which no finite alphabet enumerates, the recurrence is stated as a scan. `unit` divides a vector by its Euclidean length. The associations between contexts and items can be stored with [`memory_mechanisms.association`](association.qvr.md).
 
-The following block defines `ContextUpdate`, `Tcm`, `Convex`, `Trajectory` and `unit`.
+The following block defines `ContextUpdate`, `Tcm`, `Convex`, `Trajectory`, and `unit`.
 
 ```qvr
 import memory_mechanisms.association as A
@@ -60,7 +60,9 @@ export define unit[n : Nat](input : Real[Fin n]) : Real[Fin n] !{} =
 
 ## Example
 
-The first test checks one step: if the input is orthogonal to the context and $\beta = 0.6$, then $\rho = \sqrt{1 - 0.36} = 0.8$, so the context $(1, 0)$ with input $(0, 1)$ becomes $(0.8, 0.6)$. The second test studies the inputs $(0, 1)$, $(-1, 0)$ and $(1, 0)$ from the context $(1, 0)$. It checks that `Trajectory(Tcm).contexts` returns exactly the contexts of three successive calls of `Tcm.drift`, and that the last has length one to within $10^{-14}$. The properties check the law of each instance on a grid: `Tcm` keeps unit vectors at length one for rates in $[0, 1]$, and `Convex` keeps the entries of vectors that sum to one summing to one.
+The first test checks one step: if the input is orthogonal to the context and $\beta = 0.6$, then $\rho = \sqrt{1 - 0.36} = 0.8$, so the context $(1, 0)$ with input $(0, 1)$ becomes $(0.8, 0.6)$. The second test studies the inputs $(0, 1)$, $(-1, 0)$, and $(1, 0)$ from the context $(1, 0)$. It checks that `Trajectory(Tcm).contexts` returns exactly the contexts of three successive calls of `Tcm.drift`, and that the last has length one to within $10^{-14}$. A third test checks one convex step, which moves the context $(1, 0)$ a quarter of the way to the input $(0, 1)$.
+
+The two properties check the law of each instance on a grid of values, to within $10^{-12}$: `Tcm` keeps unit vectors at length one for the listed rates in $[0, 1]$, and `Convex` keeps the entries of vectors that sum to one summing to one. They thus support each law at the points of the grid, and the identity $\lVert c' \rVert = 1$ for all unit vectors is the algebra of the previous section.
 
 ```qvr
 define orthogonal_fixture(index : Int) : Real !{} =
@@ -111,7 +113,7 @@ property "the convex step keeps the entries summing to one" [numbers=float64] fo
     expect convex_total(share, other, beta) == 1.0 within 1e-12
 ```
 
-The next two tests pin what `unit` and `Tcm.drift` return. `unit` maps $(3, 4)$ to $(0.6, 0.8)$. `Tcm.drift` from $(1, 0)$ returns $(0, 2)$ for the input $(0, 1)$ at $\beta = 2$ and $(0.8, 1.2)$ for the input $(0, 2)$ at $\beta = 0.6$, and so it checks neither the rate nor the length of the input.
+The next two tests check what `unit` and `Tcm.drift` return. `unit` maps $(3, 4)$ to $(0.6, 0.8)$. `Tcm.drift` from $(1, 0)$ returns $(0, 2)$ for the input $(0, 1)$ at $\beta = 2$ and $(0.8, 1.2)$ for the input $(0, 2)$ at $\beta = 0.6$, and so it checks neither the rate nor the length of the input.
 
 ```qvr
 define unit_entry(input : Real[Fin 2], index : Int) : Real !{} =

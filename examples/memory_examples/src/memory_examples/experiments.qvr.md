@@ -38,29 +38,31 @@ object Mask : FinSet 4
 object Probe : FinSet 2
 object Stop : FinSet 3
 
-# The rating of a probe of the trace stored under one of the four equally
-# likely encoding masks.
-define reported(mask : Int) : Int !{} =
-    let evidence <- Rec.intensity([1.0, 1.0], [1.0, 1.0], mask)
+# The rating of a probe of the trace stored under a mask of the one event.
+define reported(keep : Bool[Fin 1, Fin 2]) : Int !{} =
+    let evidence <- Rec.intensity[1, 2]([[1.0, 1.0]], keep, [1.0, 1.0])
     C.rating[1](evidence, [0.5])
 
 define one_hot(report : Int) : Real[Fin 2] !{} =
     return for j : Fin 2. select(int(j) == report, 1.0, 0.0)
 
-# The study trial draws the mask and is summed out; both probes read the
-# trace that it stored, and the record gives the two ratings.
-program recognition(responses : Int[Fin 2]) : Trial -> Trial
-    let masks = [0.25, 0.25, 0.25, 0.25]
-    marginalize mask : Mask <- Categorical(probs=masks)
-        let report <- reported(mask)
-        let law <- one_hot(report)
-        observe responses : Probe <- Categorical(probs=law)
+# The study trial draws the mask from its law, with each feature stored
+# with probability 1/2, and is summed out; both probes read the trace that
+# it stored, and the record gives the two ratings.
+program recognition(law : Real[Fin 4], keeps : Bool[Fin 4, Fin 1, Fin 2], responses : Int[Fin 2]) : Trial -> Trial
+    marginalize mask : Mask <- Categorical(probs=law)
+        let keep = keeps[mask]
+        let report <- reported(keep)
+        let ratings <- one_hot(report)
+        observe responses : Probe <- Categorical(probs=ratings)
     let first = responses[0]
     return first
 
 define weigh_recognition(responses : Int[Fin 2]) : Int * LogWeight !{} =
+    let law <- Rec.mask_law[4, 1, 2](0.5)
+    let keeps <- Rec.masks[4, 1, 2]()
     handle score with Weights.weigh[Int] in
-        recognition(responses)
+        recognition(law, keeps, responses)
 
 # The model of the first experiment as a source of records: a record is the
 # pair of ratings, and its probability is the program's weight.

@@ -1,9 +1,9 @@
 ---
 title: "Interfaces between cognitive models"
-description: "Clocks, events with occurrence and availability times, and processes that connect parsing, memory and vision models using only available information."
+description: "Clocks, events with occurrence and availability times, and processes that connect parsing, memory, and vision models using only available information."
 ---
 
-Two cognitive models must share some conventions before the output of one can be the input of the other. Models of parsing, memory and vision represent different things, but each receives information over time and produces something that others can use. This module states the two things that such models must agree on: a clock, and a distinction between when something happened and when it became known.
+Two cognitive models must share some conventions before the output of one can be the input of the other. Models of parsing, memory, and vision represent different things, but each receives information over time and produces something that others can use. This module states a clock and a distinction between when something happened and when it became known, on which such models must agree.
 
 ## Events and availability
 
@@ -21,19 +21,19 @@ A process evaluates the part of a history that is available at a time. Given a r
 
 $$F(t,\, h|_t).$$
 
-When two histories have the same restriction at $t$, a process thus gives the same output at $t$ for each. This is a statement about the restriction: it bears on a model only if that restriction removes the information that becomes available after $t$. Since a process accepts any restriction, the history can be a list of events, a sampled signal or a continuous signal.
+When two histories have the same restriction at $t$, a process thus gives the same output at $t$ for each. This is a statement about the restriction: it bears on a model only if that restriction removes the information that becomes available after $t$. Since a process accepts any restriction, the history can be a list of events, a sampled signal, or a continuous signal.
 
 ## Composing history restrictions
 
-The `HistoryCut` signature names the time and history types of a provider and the operations `earlier` and `restrict`. `earlier` selects the earlier of two times in the provider's clock. The signature requires two restrictions to give the same history as one restriction to the earlier time,
+The `HistoryCut` signature declares the time and history types of an instance and the operations `earlier` and `restrict`. `earlier` selects the earlier of two times in the instance's clock. The signature requires two restrictions to give the same history as one restriction to the earlier time,
 
 $$\mathrm{restrict}(s, \mathrm{restrict}(t, h)) = \mathrm{restrict}(\mathrm{earlier}(s, t), h).$$
 
-For a list filtered by availability on a totally ordered clock, a report survives both cuts exactly when it is available at the earlier time, and so the two sides retain the same events in the same order. A provider for another representation states the domain of times on which its clock is valid and interprets the equation on that domain.
+For a list filtered by availability on a totally ordered clock, a report survives both cuts exactly when it is available at the earlier time, and so the two sides retain the same events in the same order. An instance for another representation states the domain of times on which its clock is valid and interprets the equation on that domain.
 
-When Quivers loads a provider whose carriers are finite and enumerable, it checks the equation exhaustively. For histories over real time it records the equation as assumed, and so the equation is then an obligation of the provider that no check discharges.
+The equation is the law of the signature. When Quivers loads an instance whose carriers are finite and enumerable, it checks the equation exhaustively, and for an instance over real time it tests the equation at generated times and histories.
 
-`EventPrefix(K, V)` is the provider for lists of events: its histories are lists of events with times of the clock `K` and values of `V`, its restriction is the prefix above, and its `earlier` is the earlier of two times under `K.before`. `Observe` takes any `HistoryCut` provider, and the `at` operation of the resulting module restricts a history to a time with the provider's restriction and then evaluates the result with the evaluator that the caller passes. The provider determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator. The next block declares the signatures, the event provider and `Observe`.
+`EventPrefix(K, V)` is the instance for lists of events: its histories are lists of events with times of the clock `K` and values of `V`, its restriction is the prefix above, and its `earlier` is the earlier of two times under `K.before`. `Observe` takes any instance of `HistoryCut`, and the `at` operation of the resulting module restricts a history to a time with the instance's restriction and then evaluates the result with the evaluator that the caller passes. The instance determines which fields are available at a time, and whether readouts at different times agree depends on the evaluator. The next block declares the signatures, the instance for events, and `Observe`.
 
 ```qvr
 import std.data as D
@@ -54,6 +54,8 @@ export signature HistoryCut
     family History : Type
     define earlier(s : Time, t : Time) : Time !{}
     define restrict(through : Time, history : History) : History !{}
+    equations
+        cut_twice : restrict(s, restrict(t, h)) = restrict(earlier(s, t), h)
 
 #! Lists of events, cut to the events available by a time, in order.
 export module EventPrefix(K : Clock, V : Payload) : HistoryCut

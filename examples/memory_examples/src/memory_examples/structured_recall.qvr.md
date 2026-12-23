@@ -1,6 +1,6 @@
 ---
 title: Structured responses in cued recall
-description: Encode an ordered cue and use a bounded structural decoder to sample or score recall responses.
+description: An encoder for ordered cues and a bounded structural decoder that samples or scores recall responses.
 ---
 
 A model of recall must assign probabilities to responses that have structure. A cued recall task can record an omission, a single item, or a pair of items in the reported order, and a pair given in reverse order is a different response. This example uses an alphabet of two items so that the full response law can be checked by enumeration.
@@ -40,13 +40,13 @@ export define score(cue : Response.Recall, response : Response.Recall) : LogWeig
     return log_prob(law, response)
 ```
 
-The example uses the initial parameters of the encoder and decoder, so the probabilities it produces carry no empirical content. The host-side check in `checks/test_structured_recall.py` verifies that the decoder's support is exactly the seven responses, that the codes of a pair and of its reversal differ by the difference of the item codes, and that the seven masses are finite and sum to one. It also compares `score` with the generated law for one cue, and it draws one sample through the reference machine and compares its score with the decoder's log probability. The floating-point comparisons use the default tolerances of `torch.testing.assert_close`.
+The example uses the initial parameters of the encoder and decoder, so the probabilities it produces are not estimates. The host-side check in `checks/test_structured_recall.py` verifies that the decoder's support is exactly the seven responses, that the codes of a pair and of its reversal differ by the difference of the item codes, and that the seven masses are finite and sum to one. It also compares `score` with the generated law for one cue, and it draws one sample through the [reference machine](https://quivers.dev/reference/qvr/execution-and-tooling/) of Quivers and compares its score with the decoder's log probability. The floating-point comparisons use the default tolerances of `torch.testing.assert_close`.
 
 A fitted account would also have to explain how the cue representation depends on the studied items and on the interval before recall.
 
-## Run a recall trial
+## A recall trial from Python
 
-The reference machine uses double precision for host calls with symbolic arguments, so the encoder and decoder must be initialized with the same dtype before the example is loaded. The following Python session, run from the client's directory, sets that dtype, loads the module, draws one response to an ordered cue and scores it.
+The reference machine uses double precision for host calls with symbolic arguments, so the encoder and decoder must be initialized with the same dtype before the example is loaded. The following Python session, run from the package's directory, sets that dtype, loads the module, draws one response to an ordered cue, and scores it.
 
 ```python
 from pathlib import Path

@@ -3,11 +3,15 @@ title: "Savings and temporal distinctiveness"
 description: "The Memory Chain Model and the savings functional of Murre and Dros (2015), and the recall summaries of SIMPLE in Appendix Table A1 of Brown et al. (2007), each checked against an independent route."
 ---
 
+A forgetting curve reports one number at each retention interval, and models that store different things can produce the same curve. This page works two rows of the coverage table for [forgetting](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/coverage/forgetting.qvr.md). For the Memory Chain Model and the savings measure of [Murre and Dros (2015)](https://doi.org/10.1371/journal.pone.0120644), the curve does not distinguish transfer between stores from independent decay, and the savings of averaged costs differs from the average of savings. For SIMPLE ([Brown et al., 2007](https://doi.org/10.1037/0033-295X.114.3.539)), forgetting arises from the ages of unchanged traces. Each section gives the derivation and then the block that tests it against the tables of the source.
+
 ## Murre and Dros 2015
 
 Murre and Dros compare several aggregate curves, including a power function of positive time with an optional step after one day and a two-store Memory Chain Model (MCM). For the MCM, let the state of the two stores start at $(\mu_1,0)$, with decay rates $a_1,a_2$ and transfer $\mu_2$ from the first store to the second. Over an interval $\Delta$, the state transition is a matrix read whose diagonal entries are $e^{-a_1\Delta}$ and $e^{-a_2\Delta}$ and whose lower-left entry is $c(\Delta)=\mu_2(e^{-a_2\Delta}-e^{-a_1\Delta})/(a_1-a_2)$. For equal rates, the coefficient is $\mu_2\Delta e^{-a_1\Delta}$. The sum of the two states gives the reported savings curve.
 
-At unequal rates, the two exponential amplitudes of that sum are $(\mu_1-\mu_1\mu_2/(a_1-a_2),\mu_1\mu_2/(a_1-a_2))$, and both are nonnegative if $a_1>a_2$ and $0\le\mu_2\le a_1-a_2$. In that region, a pair of independently decaying stores with those amplitudes produces the same curve, which explains the matching fits in Table 5: the aggregate curve cannot distinguish a transfer between stores from independent decay. An intervention on one store would distinguish them, but it requires the states themselves. The optional one-day step adds an offset to the power curve that applies only beyond that age. Its fit varies across individuals, and the experiment does not identify the cause of the deviation ([Murre and Dros, 2015, pp. 15–21, Tables 4–5 and Figs. 2–4](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#murre-and-dros-2015)).
+At unequal rates, the two exponential amplitudes of that sum are $(\mu_1-\mu_1\mu_2/(a_1-a_2),\mu_1\mu_2/(a_1-a_2))$, and both are nonnegative if $a_1>a_2$ and $0\le\mu_2\le a_1-a_2$. In that region, a pair of independently decaying stores with those amplitudes produces the same curve, which explains the matching fits in Table 5, since the aggregate curve cannot distinguish a transfer between stores from independent decay. An intervention on one store would distinguish them, but it requires the states themselves. The optional one-day step adds an offset to the power curve that applies at one day and beyond. Its fit varies across data sets, and the experiment does not identify the cause of the deviation ([Murre and Dros, 2015, pp. 15–21, Tables 4–5 and Figs. 2–4](https://doi.org/10.1371/journal.pone.0120644)).
+
+The following block reads the curves of [`memory_mechanisms.forgetting`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/forgetting.qvr.md) at the MCM rows of Table 5 and the seven retention intervals of Tables 1 to 3. The intervals are 20 min, 1 h, 9 h, and 1, 2, 6, and 31 days. [Murre and Dros (2015, p. 5)](https://doi.org/10.1371/journal.pone.0120644) state that they used 19 min, 63 min, and 8.75 h as the first three intervals for the Ebbinghaus data in their graphs, tables, and fits. The Ebbinghaus row of Table 5 is nevertheless reproduced at 20 min, 1 h, and 9 h, where a least-squares fit rounds to the printed parameters and its deviation to the printed $.00469$, and so the block uses these intervals for all four studies. Four properties check, to within $10^{-12}$, that the store chain and the independent stores give the printed form of the MCM and that transitions over successive intervals compose, and, to within $10^{-10}$, that the transition is the flow of the two-store equation under a fourth-order Runge-Kutta integration. The tests compare the fitted curves with the squared deviations and the amplitudes that Table 5 prints, with a tolerance of $1.5 \times 10^{-3}$ on the amplitudes, which allows for the three significant digits of the printed parameters. The tolerance on the deviation is $10^{-5}$ for the Ebbinghaus row and $10^{-4}$ for the other three rows, whose printed deviations lie below the least-squares minimum for the savings as printed in Table 3 at these intervals. A further test removes the first store after one hour, which gives a readout one day later of about $.197$ under transfer and $.275$ under independent decay.
 
 ```qvr
 import std.ode as O
@@ -35,7 +39,13 @@ define fitted(study : Study) : F.Chain !{} =
 module Transfer = F.Readout(F.Consolidation)
 module Independent = F.Readout(F.Parallel)
 
-# The retention intervals of Tables 1 to 3 in seconds, as increments.
+# The retention intervals of Tables 1 to 3 in seconds, as increments:
+# 20 min, 1 h, 9 h, 1, 2, 6 and 31 days. Murre and Dros (p. 5) report 19
+# min, 63 min and 8.75 h for the Ebbinghaus fits, but the MCM row of Table 5
+# for Ebbinghaus is the least-squares fit at these intervals: refitted at
+# them, its optimum rounds to the printed parameters and its squared
+# deviation to the printed .00469, while at 19 min, 63 min and 8.75 h the
+# printed parameters give .00476 and the optimum moves to mu1 = .684.
 define increments() : Real[Fin 7] !{} =
     return [1200.0, 2400.0, 28800.0, 54000.0, 86400.0, 345600.0, 2160000.0]
 
@@ -137,10 +147,15 @@ define deviation(study : Study) : Real !{} =
 # Table 5 prints, for each study, the summed squared deviation of the MCM
 # fit from the savings of Table 3, and the amplitudes of the summed
 # exponential fit, which the MCM parameters translate to. The printed
-# parameters have three significant digits, and the tolerances allow for
-# that rounding.
+# deviation is within 5e-6 of the fitted one. For Ebbinghaus, the refitted
+# optimum's deviation is 2.1e-6 below the deviation at the printed
+# parameters, and the row is held to 1e-5. The printed deviations of the
+# other three rows lie below the least-squares minimum for the savings as
+# printed in Table 3 at these intervals, by about 1e-5 for Mack, 4.5e-5 for
+# Seitz and 3.9e-5 for Dros, so no parameters reproduce them, and these
+# rows are held to 1e-4.
 test "the MCM rows of Table 5 against their printed squared deviations" [numbers=float64] =
-    expect deviation(Ebbinghaus) == 0.00469 within 0.0001
+    expect deviation(Ebbinghaus) == 0.00469 within 0.00001
     expect deviation(Mack) == 0.00356 within 0.0001
     expect deviation(Seitz) == 0.00276 within 0.0001
     expect deviation(Dros) == 0.00295 within 0.0001
@@ -175,9 +190,11 @@ test "at equal rates the transfer coefficient still composes over intervals" [nu
     expect equal_rate_gap(false) == 0.088903594223624253 within 1e-12
 ```
 
-Murre and Dros replicate Ebbinghaus's savings experiment, recording an initial learning cost $L_1>0$ and a relearning cost $L_2$ to the same criterion of one correct serial recitation. The savings readout is $1-L_2/L_1$. A task for `run` in [`interaction.runs`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction/runs.qvr.md) can retain the order of the practice, study, first relearning exposure, and test events and report this functional of each pair of stopping records. Costs can be counts or adjusted elapsed times, and the average of the ratios can differ from the ratio of the average costs. For instance, the first list at the 20-minute interval in Table 2 gives $1-670/1405\simeq .523$, while the average repetition counts in Table 1 give $1-16.26/30.77\simeq .472$, as in Table 3.
+Murre and Dros replicate Ebbinghaus's savings experiment, recording an initial learning cost $L_1>0$ and a relearning cost $L_2$ to the same criterion of one correct serial recitation. The savings readout is $1-L_2/L_1$. A task in the sense of [`interaction`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/interaction/src/interaction.qvr.md) can retain the order of the practice, study, first relearning exposure, and test events and report this functional of each pair of stopping records. Costs can be counts or adjusted elapsed times, and the average of the ratios can differ from the ratio of the average costs. For instance, over the ten lists at the one-hour interval in Table 2, the mean of the ten per-list savings is about $.333$, while the savings of the mean costs is $1235/3684\simeq .335$. The text of the source says that Table 3 is based on time, while the values of that table reproduce from the mean repetition counts of Table 1. The text and the table thus disagree, and this page follows the table.
 
-First-attempt recall in the replication follows a further exposure to the row, and so its relative insensitivity at some serial positions and the savings curve are measures of different records. An account of savings in terms of item-level retrieval would thus require a policy for rehearsal, output, repetition, and stopping, which the package does not supply ([Murre and Dros, 2015, pp. 3–7 and 12–15, Tables 1–3](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#murre-and-dros-2015)).
+First-attempt recall in the replication follows a further exposure to the row, and so its relative insensitivity at some serial positions and the savings curve are measures of different records. An account of savings in terms of item-level retrieval would thus require a policy for rehearsal, output, repetition, and stopping, which the package does not supply ([Murre and Dros, 2015, pp. 3–7 and 12–15, Tables 1–3](https://doi.org/10.1371/journal.pone.0120644)).
+
+The following block states the two savings readouts over the ten lists of Table 2 at the one-hour interval. The property checks that the savings of each list rounds to the Q column of that table. The test checks in exact arithmetic that the savings of the mean costs is $1235/3684$, which rounds to the Average row, and that the mean of the ten savings does not.
 
 ```qvr
 record Session {learning : Real, relearning : Real}
@@ -234,9 +251,11 @@ s_{ij}=\exp(-cD_{ij}),\qquad
 p(j\mid i,T)=\frac{s_{ij}^{\gamma}}{\sum_{k\in\mathcal C}s_{ik}^{\gamma}} .
 $$
 
-On the temporal dimension alone, $s_{ij}$ is the smaller age divided by the larger, raised to the power $c$. Use the same competition set $\mathcal C$ for both forms of the similarity, including any eligible traces from prior lists. The simulations of Brown et al. set $\gamma=1$. The response law can be computed in two ways with the operations of [`memory_mechanisms.interference`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/interference.qvr.md): `choice_probabilities` applied to the powers $s_{ij}^{\gamma}$, or `gumbel_probabilities` applied to the negated distances with scale $1/(c\gamma)$, which is a softmax on the distances with coefficient $-c\gamma$.
+On the temporal dimension alone, $s_{ij}$ is the smaller age divided by the larger, raised to the power $c$. Use the same competition set $\mathcal C$ for both forms of the similarity, including any eligible traces from prior lists. The simulations of Brown et al. set $\gamma=1$. The response law can be computed in two ways with the response rules of [`memory_mechanisms.choice`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md), namely `Ratio.probabilities` applied to the powers $s_{ij}^{\gamma}$, or `Gumbel.probabilities` applied to the negated distances with scale $1/(c\gamma)$, which is a softmax on the distances with coefficient $-c\gamma$.
 
-Forgetting arises in SIMPLE even when the traces do not change, since increasing $T$ may bring the log ages closer together. When all relevant ages are multiplied by the same positive constant, the time-only distances and the response law are invariant for fixed parameters. A fixed response delay or a prior list whose ages are not rescaled can break that equality ([Brown et al., 2007, Eqs. 1–5 and Appendix](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#brown-et-al-2007)).
+Forgetting arises in SIMPLE even when the traces do not change, since increasing $T$ may bring the log ages closer together. When all relevant ages are multiplied by the same positive constant, the time-only distances and the response law are invariant for fixed parameters, which follows from the ratio form of Eq. 4. A fixed response delay or a prior list whose ages are not rescaled can break that equality ([Brown et al., 2007, Eqs. 1–5 and Appendix](https://doi.org/10.1037/0033-295X.114.3.539)).
+
+The following block states the confusion law in three forms, which are the ratio of ages of the appendix and the two response rules, for four items that end at 1, 2, 3 and 4 s.
 
 ```qvr
 record Simple {c : Real, threshold : Real, slope : Real}
@@ -267,18 +286,19 @@ module PowerRule : Confusion
     export define confusions(c : Real, ages : Real[Fin 4], attempt : Int) : Real[Fin 4] !{} =
         let target = ages[attempt]
         let similarity = for j : Fin 4. exp(-c * abs(log(target) - log(ages[j])))
-        C.Ratio.probabilities[4](similarity, 1.0)
+        C.Ratio.probabilities[4](unit, similarity)
 
 module DistanceRule : Confusion
     export define confusions(c : Real, ages : Real[Fin 4], attempt : Int) : Real[Fin 4] !{} =
         let target = ages[attempt]
         let closeness = for j : Fin 4. -abs(log(target) - log(ages[j]))
-        C.Gumbel.probabilities[4](closeness, 1.0 / c)
+        let scale : C.Scale = {spread = 1.0 / c}
+        C.Gumbel.probabilities[4](scale, closeness)
 ```
 
-For the recall summaries of Brown et al., apply `threshold_probability` from [`memory_mechanisms.choice`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) to each conditional score, with threshold $t$ and scale $1/s$. The appendix then takes the diagonal for forward serial recall and, for free recall, the column sums capped at one. With the age arrays of Table A1 and $c=7$, $t=.6$, and $s=8$, this calculation gives free recall proportions $(.730385,.587195,.635830,.846897)$ and serial recall proportions $(.901072,.616400,.441507,.514154)$, which round to the published summaries.
+For the recall summaries of Brown et al., apply `threshold_probability` from [`memory_mechanisms.choice`](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms/choice.qvr.md) to each conditional score, with threshold $t$ and scale $1/s$. The appendix then takes the diagonal for forward serial recall and, for free recall, the column sums capped at one. With the age arrays of Table A1 and $c=7$, $t=.6$, and $s=8$, the calculation in the last block of this page gives free recall proportions $(.730385,.587195,.635830,.846897)$ and serial recall proportions $(.901072,.616400,.441507,.514154)$, which round to the published summaries.
 
-The capped column sum is the scoring rule that Brown et al. report. It generally differs from the probability of at least one success across independent probes. Where the source renormalizes a row, preserve that operation. The reconstruction simulations of Brown et al. also remove marginal response bias iteratively, and a matrix of adjusted marginals leaves the distribution on whole permutations unspecified. The generation of rehearsals, an endogenous order of queries, and latency remain open ([Brown et al., 2007, Eq. 6, pp. 545 and 558–559, and Table A1](https://github.com/aaronstevenwhite/human-memory/blob/main/packages/memory_mechanisms/src/memory_mechanisms.qvr.md#brown-et-al-2007)).
+The capped column sum is the scoring rule that Brown et al. report. It generally differs from the probability of at least one success across independent probes. Where the source renormalizes a row, preserve that operation. The reconstruction simulations of Brown et al. also remove marginal response bias iteratively, and a matrix of adjusted marginals leaves the distribution on whole permutations unspecified. The generation of rehearsals, an endogenous order of queries, and latency remain open ([Brown et al., 2007, Eq. 6, pp. 545 and 558–559, and Table A1](https://doi.org/10.1037/0033-295X.114.3.539)).
 
 ```qvr
 signature RecallSummary
@@ -360,3 +380,8 @@ test "a lower threshold makes the cap bind for the first and last items" [number
     expect summary(Distances, false, false, 2) == 0.98203461510490026 within 1e-12
     expect summary(Distances, false, false, 3) == 1.0 within 1e-12
 ```
+
+## References
+
+- Brown, G. D. A., Neath, I., & Chater, N. (2007). A temporal ratio model of memory. *Psychological Review*, 114(3), 539–576. [doi:10.1037/0033-295X.114.3.539](https://doi.org/10.1037/0033-295X.114.3.539)
+- Murre, J. M. J., & Dros, J. (2015). Replication and analysis of Ebbinghaus’ forgetting curve. *PLOS ONE*, 10(7), e0120644. [doi:10.1371/journal.pone.0120644](https://doi.org/10.1371/journal.pone.0120644)
