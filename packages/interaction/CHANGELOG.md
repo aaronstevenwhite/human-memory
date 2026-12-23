@@ -6,11 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Define weighted branches over a model's next state and action, with
-  normalization, sequential composition, and interruption, in the module
-  `interaction`.
-- Run a finite model through a task that chooses each input from the actions
-  so far, and return every path with its probability, in the module
-  `interaction.runs`.
-- Compute the probability of the paths that satisfy a condition with
-  `interaction.runs.probability`.
+- Define the `Recorded` signature of a model in a task, whose operation gives the probability of a record, and `Mass`, which gives the total probability of a list of records, in the module `interaction`.
+- Add the `Session` signature of a model and a task as two Markov relations over shared alphabets, and `Run`, their join, whose weight is the probability of a record of responses.
+- Add `Obligation`, which checks from the task alone that the weight of an offered input does not depend on the response to that input.
+- State sequential composition and interruption as programs in the module `interaction`.
+- Add the attempts task in the module `interaction.runs`: the `AttemptRate` signature, `Outcomes`, the session `Attempts`, the rate `Quarter`, and `AttemptRuns`, the records of the task with their probabilities at that rate.
+- Add the example `weighted_response`.

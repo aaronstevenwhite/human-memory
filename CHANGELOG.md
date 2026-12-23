@@ -4,7 +4,7 @@ All notable changes to this workspace are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- Name the workspace Human Memory and use `human_memory` as its registry identifier. The memory mechanisms library changes its package name in the same change, and its [changelog](packages/memory_mechanisms/CHANGELOG.md) gives the import migration.
-- Adopt the common QVR workspace layout: publishable members under `packages/`, the example client under `examples/`, and literate sources under each member's `src/`.
+- Add the workspace `human_memory` with three members, each at version 0.1.0 and each depending only on the standard library of Quivers: [`memory_mechanisms`](packages/memory_mechanisms/CHANGELOG.md), [`interaction`](packages/interaction/CHANGELOG.md), and [`cognitive_interface`](packages/cognitive_interface/CHANGELOG.md).
+- Add the example package `memory_examples` under `examples/`, which places models from `memory_mechanisms` in tasks with `interaction` and is not published.
