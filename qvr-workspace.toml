@@ -1,0 +1,7 @@
+[workspace]
+name = "human_memory"
+members = [
+    "packages/memory_mechanisms",
+    "packages/interaction",
+    "packages/cognitive_interface",
+]
